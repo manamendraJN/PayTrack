@@ -65,14 +65,19 @@ jobs:
           "$PG/pg_dump" "$DB_URL" --schema=public --no-owner --no-privileges \
             --file "work/out/paytrack-$STAMP.sql"
 
-          # 2) Portable JSON backup (one line per account)
-          "$PG/psql" "$DB_URL" -At -v ON_ERROR_STOP=1 \
-            -c "select public.export_user_data(id)::text from auth.users order by created_at" \
+          # 2) Portable JSON backup of every account (restorable in the app)
+          "$PG/psql" "$DB_URL" -At -v ON_ERROR_STOP=1 -c "
+            select jsonb_build_object(
+              'format', 'paytrack-full-backup', 'version', 1, 'exported_at', now(),
+              'accounts', coalesce(jsonb_agg(jsonb_build_object(
+                'id', u.id, 'email', u.email, 'backup', public.export_user_data(u.id)
+              ) order by u.created_at), '[]'::jsonb))::text
+            from auth.users u" \
             > "work/out/paytrack-$STAMP.json"
 
           # Sanity checks — fail loudly instead of saving an empty backup
           test -s "work/out/paytrack-$STAMP.sql"
-          grep -q '"format": "paytrack-backup"' "work/out/paytrack-$STAMP.json"
+          grep -q '"format": "paytrack-full-backup"' "work/out/paytrack-$STAMP.json"
           ROWS=$("$PG/psql" "$DB_URL" -At -c "select count(*) from public.attendance")
           echo "Attendance rows backed up: $ROWS"
 

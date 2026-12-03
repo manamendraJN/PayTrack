@@ -18,7 +18,7 @@ create role authenticated nologin;
 create role service_role nologin bypassrls;
 create schema auth;
 grant usage on schema auth to authenticated, anon;
-create table auth.users (id uuid primary key, email text);
+create table auth.users (id uuid primary key, email text, created_at timestamptz not null default now());
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant execute on function auth.uid() to authenticated, anon;
@@ -396,5 +396,20 @@ describe("super admin (server-side service role only)", () => {
     await asService(() => q(`insert into admin_log (action, target_id) values ('test', $1)`, [USER]));
     const rows = await asService(() => q(`select action from admin_log`));
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("nightly backup job query", () => {
+  it("produces one valid full-backup JSON document covering every account", async () => {
+    const wf = readFileSync(join(__dirname, "..", ".github", "workflows", "backup.yml"), "utf8");
+    const sql = wf.match(/-c "\s*(select jsonb_build_object\([\s\S]*?from auth\.users u)"/)![1];
+    const [row] = await q<{ t: string }>(sql.replace(/::text\s*from/, "::text as t from"));
+    expect(row.t).toContain('"format": "paytrack-full-backup"'); // what the workflow greps for
+    const doc = JSON.parse(row.t);
+    const [{ n }] = await q<{ n: string }>(`select count(*) n from auth.users`);
+    expect(doc.accounts).toHaveLength(Number(n));
+    const mine = doc.accounts.find((a: { id: string }) => a.id === USER);
+    expect(mine.backup.format).toBe("paytrack-backup");
+    expect(mine.backup.attendance.length).toBeGreaterThan(5);
   });
 });

@@ -23,6 +23,7 @@ import {
   Select,
 } from "@/components/ui";
 import { findRatePeriod } from "@/lib/calc";
+import { findAccount, parseBackupFile, type ParsedBackup } from "@/lib/backup-file";
 import { errorMessage } from "@/lib/errors";
 import { addMonths, fmtDate, fmtMoney, todayISO } from "@/lib/format";
 import { must, useAction, usePrefs, useRatePeriods, useSettings, useUser } from "@/lib/queries";
@@ -477,6 +478,7 @@ function GeneralForm({ s }: { s: UserSettings }) {
 
 function DataSettings() {
   const qc = useQueryClient();
+  const { data: user } = useUser();
   const confirm = useConfirm();
   const { tz } = usePrefs();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -496,18 +498,22 @@ function DataSettings() {
   };
 
   const restore = async (file: File) => {
-    let json: unknown;
+    let parsed: ParsedBackup;
     try {
-      json = JSON.parse(await file.text());
-    } catch {
-      toast.error("That file isn't valid JSON.");
+      parsed = parseBackupFile(await file.text());
+    } catch (e) {
+      toast.error((e as Error).message);
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
-    const b = json as { format?: string; attendance?: unknown[]; exported_at?: string };
-    if (b.format !== "paytrack-backup") {
-      toast.error("This file is not a PayTrack backup.");
+    // Full / nightly backups hold every account: use the one that is yours
+    const b = findAccount(parsed, { id: user?.id, email: user?.email });
+    if (!b) {
+      toast.error("This backup has no data for your account. A super admin can restore it from Administration → Backups.");
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
+    const json = b;
     const ok = await confirm({
       title: "Restore this backup?",
       description: `Backup from ${b.exported_at ? fmtDate(b.exported_at.slice(0, 10)) : "unknown date"} with ${b.attendance?.length ?? 0} attendance records. Restoring only works on an empty account (for example a new Supabase project) and replaces your rate periods and categories.`,

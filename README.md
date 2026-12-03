@@ -71,6 +71,8 @@ The role is stored in the account's `app_metadata`, which only the server can ch
 
 ## 4. Backups (free)
 
+Step-by-step instructions for making, opening and restoring backups are in **[BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md)**.
+
 The Supabase free plan doesn't include automatic backups, and it pauses projects that sit idle. PayTrack covers both:
 
 | Layer | What | Where | Retention |

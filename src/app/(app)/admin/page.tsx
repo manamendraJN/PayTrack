@@ -43,6 +43,7 @@ import {
   td,
   th,
 } from "@/components/ui";
+import { parseBackupFile, type BackupAccount, type ParsedBackup, type SingleBackup } from "@/lib/backup-file";
 import { fmtDate, fmtDateTime, fmtMoney, todayISO } from "@/lib/format";
 import { usePrefs, useUser } from "@/lib/queries";
 import { cn, downloadBlob } from "@/lib/utils";
@@ -488,17 +489,10 @@ function ManageUserDialog({ user, isSelf, onClose }: { user: AdminUserRow; isSel
 /* Backups                                                                     */
 /* -------------------------------------------------------------------------- */
 
-interface SingleBackup {
-  format: "paytrack-backup";
-  exported_at?: string;
-  attendance?: unknown[];
-  transactions?: unknown[];
-  account?: { email?: string | null };
-}
 interface FullBackup {
   format: "paytrack-full-backup";
   exported_at?: string;
-  accounts: { id: string; email: string | null; backup: SingleBackup }[];
+  accounts: BackupAccount[];
 }
 
 function BackupsTab() {
@@ -508,7 +502,7 @@ function BackupsTab() {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [file, setFile] = useState<{ name: string; data: SingleBackup | FullBackup } | null>(null);
+  const [file, setFile] = useState<{ name: string; data: ParsedBackup } | null>(null);
   const [source, setSource] = useState(0);
   const [target, setTarget] = useState("");
 
@@ -527,18 +521,18 @@ function BackupsTab() {
 
   const pickFile = async (f: File) => {
     try {
-      const data = JSON.parse(await f.text());
-      if (data?.format !== "paytrack-backup" && data?.format !== "paytrack-full-backup") throw new Error();
-      setFile({ name: f.name, data });
+      setFile({ name: f.name, data: parseBackupFile(await f.text()) });
       setSource(0);
-    } catch {
-      toast.error("That file isn't a PayTrack backup.");
+    } catch (e) {
+      toast.error((e as Error).message);
     } finally {
       if (fileRef.current) fileRef.current.value = "";
     }
   };
 
-  const chosen: SingleBackup | null = !file ? null : file.data.format === "paytrack-full-backup" ? file.data.accounts[source]?.backup ?? null : file.data;
+  const chosen: SingleBackup | null = !file ? null : file.data.kind === "full" ? file.data.accounts[source]?.backup ?? null : file.data.backup;
+  const accountLabel = (a: BackupAccount) =>
+    a.email ?? users.data?.users.find((u) => u.id === a.id)?.email ?? (a.id ? `Account ${a.id.slice(0, 8)}` : "Unknown account");
   const targetUser = users.data?.users.find((u) => u.id === target);
 
   const restore = useMutation({
@@ -573,14 +567,14 @@ function BackupsTab() {
 
           {file && (
             <div className="grid gap-3 md:grid-cols-2">
-              {file.data.format === "paytrack-full-backup" && (
+              {file.data.kind === "full" && (
                 <Field label="Account in the backup file">
                   {(p) => (
                     <Select {...p} value={source} onChange={(e) => setSource(Number(e.target.value))}>
-                      {file.data.format === "paytrack-full-backup" &&
+                      {file.data.kind === "full" &&
                         file.data.accounts.map((a, i) => (
-                          <option key={a.id} value={i}>
-                            {a.email ?? a.id} ({a.backup.attendance?.length ?? 0} days)
+                          <option key={a.id ?? i} value={i}>
+                            {accountLabel(a)} ({a.backup.attendance?.length ?? 0} days)
                           </option>
                         ))}
                     </Select>
