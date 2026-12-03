@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------------------
+   Design tokens — PayTrack
+   Neutral zinc surfaces, one blue accent, reserved status colours.
+   Chart series follow a CVD-validated categorical order (light & dark steps).
+   ------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --background: #f6f6f7;
+  --surface: #ffffff;
+  --subtle: #f1f1f3;
+  --border: #e2e2e6;
+  --border-strong: #c9c9d1;
+  --fg: #0f0f12;
+  --muted: #55555f;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-fg: #ffffff;
+  --primary-soft: #e8efff;
+  --primary-text: #1d4ed8;
+  --success: #047857;
+  --success-solid: #059669;
+  --success-soft: #e3f6ee;
+  --warning: #a14a00;
+  --warning-solid: #d97706;
+  --warning-soft: #fff4e0;
+  --danger: #c81e1e;
+  --danger-solid: #dc2626;
+  --danger-soft: #fdecec;
+  --ring: #2563eb;
+  --shadow: 0 1px 2px rgb(15 15 18 / 0.05), 0 1px 3px rgb(15 15 18 / 0.04);
+
+  --grid: #e8e8ec;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #09090b;
+  --surface: #131316;
+  --subtle: #1c1c21;
+  --border: #2c2c33;
+  --border-strong: #3f3f48;
+  --fg: #f4f4f6;
+  --muted: #a3a3ad;
+  --primary: #2563eb;
+  --primary-hover: #3b74f0;
+  --primary-fg: #ffffff;
+  --primary-soft: #16233f;
+  --primary-text: #7fa8ff;
+  --success: #3ccf95;
+  --success-solid: #059669;
+  --success-soft: #0d2a20;
+  --warning: #f5b544;
+  --warning-solid: #d97706;
+  --warning-soft: #2e2210;
+  --danger: #ff7a7a;
+  --danger-solid: #dc2626;
+  --danger-soft: #331517;
+  --ring: #5b8cff;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+
+  --grid: #26262c;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+}
+
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-text: var(--primary-text);
+  --color-success: var(--success);
+  --color-success-solid: var(--success-solid);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-solid: var(--warning-solid);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-soft: var(--danger-soft);
+  --color-ring: var(--ring);
+  --shadow-card: var(--shadow);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--background);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    overscroll-behavior-y: contain;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  label[for],
+  select {
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--primary-soft);
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px; /* prevents iOS zoom on focus */
+  }
+  @media (min-width: 768px) {
+    input,
+    select,
+    textarea {
+      font-size: 14px;
+    }
+  }
+  dialog::backdrop {
+    background: rgb(9 9 11 / 0.55);
+    backdrop-filter: blur(2px);
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success-solid) 45%, transparent); }
+  70% { box-shadow: 0 0 0 10px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.pulse-dot {
+  animation: pulse-ring 2s infinite;
+}
+
+/* Recharts: keep focus outlines off SVG wrappers (focus is shown on the card) */
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
+}

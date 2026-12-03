@@ -1,0 +1,114 @@
+# Nightly, encrypted, free backup of the PayTrack Supabase database.
+#
+# What it does every night (about 02:00 Israel time):
+#   1. pg_dump of the `public` schema (structure + data)            -> paytrack-YYYY-MM-DD.sql
+#   2. PayTrack JSON backup (restorable from Settings > Backup)      -> paytrack-YYYY-MM-DD.json
+#   3. Packs both, encrypts with AES-256 (your passphrase), uploads as a
+#      workflow artifact (kept 90 days) and — optionally — commits it to a
+#      `backups` branch for unlimited history.
+#   The nightly database connection also counts as activity, which keeps a
+#   free Supabase project from being paused for inactivity.
+#
+# Setup (Settings > Secrets and variables > Actions):
+#   secret   SUPABASE_DB_URL     Session pooler connection string (port 5432), e.g.
+#                                postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
+#   secret   BACKUP_PASSPHRASE   Long random passphrase. Store it in your password manager —
+#                                without it the backups cannot be decrypted.
+#   variable BACKUP_TO_BRANCH    "true" to also keep every backup on the `backups` branch
+#                                (recommended for a PRIVATE repository).
+name: Nightly database backup
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # 00:00 UTC = 02:00 Israel (03:00 in summer time)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check configuration
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::error::Add the SUPABASE_DB_URL and BACKUP_PASSPHRASE repository secrets (see the comments at the top of this workflow)."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Dump and encrypt
+        run: |
+          set -euo pipefail
+          umask 077
+          STAMP=$(date -u +%Y-%m-%d)
+          PG=/usr/lib/postgresql/17/bin
+          mkdir -p work/out
+
+          # 1) SQL dump of the application schema
+          "$PG/pg_dump" "$DB_URL" --schema=public --no-owner --no-privileges \
+            --file "work/out/paytrack-$STAMP.sql"
+
+          # 2) Portable JSON backup (one line per account)
+          "$PG/psql" "$DB_URL" -At -v ON_ERROR_STOP=1 \
+            -c "select public.export_user_data(id)::text from auth.users order by created_at" \
+            > "work/out/paytrack-$STAMP.json"
+
+          # Sanity checks — fail loudly instead of saving an empty backup
+          test -s "work/out/paytrack-$STAMP.sql"
+          grep -q '"format": "paytrack-backup"' "work/out/paytrack-$STAMP.json"
+          ROWS=$("$PG/psql" "$DB_URL" -At -c "select count(*) from public.attendance")
+          echo "Attendance rows backed up: $ROWS"
+
+          tar -czf work/backup.tar.gz -C work/out .
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
+            --symmetric --cipher-algo AES256 \
+            --output "paytrack-backup-$STAMP.tar.gz.gpg" work/backup.tar.gz
+          rm -rf work
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          ls -l paytrack-backup-*.gpg
+
+      - name: Upload encrypted backup (90 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: paytrack-backup-${{ env.STAMP }}
+          path: paytrack-backup-*.tar.gz.gpg
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Keep a permanent copy on the backups branch
+        if: vars.BACKUP_TO_BRANCH == 'true'
+        run: |
+          set -euo pipefail
+          FILE="paytrack-backup-$STAMP.tar.gz.gpg"
+          git init -q store && cd store
+          git config user.name "paytrack-backup"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads origin backups > /dev/null; then
+            git fetch -q --depth=1 origin backups
+            git checkout -q -b backups FETCH_HEAD
+          else
+            git checkout -q --orphan backups
+          fi
+          mkdir -p backups
+          cp "../$FILE" backups/
+          git add backups
+          git commit -q -m "Backup $STAMP"
+          git push -q origin backups
