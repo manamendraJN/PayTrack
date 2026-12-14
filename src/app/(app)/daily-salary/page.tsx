@@ -20,13 +20,14 @@ import {
   th,
 } from "@/components/ui";
 import { toCents } from "@/lib/calc";
-import { addDays, fmtDate, fmtDow, fmtDowLong, fmtDuration, fmtMoney, fmtTime, hours, monthRange, todayISO } from "@/lib/format";
+import { addDays, dateInTz, fmtDate, fmtDow, fmtDowLong, fmtDuration, fmtMoney, fmtTime, hours, monthRange, todayISO } from "@/lib/format";
 import { useAttendanceRange, useNow, usePrefs, useRatePeriods } from "@/lib/queries";
 import { dayResultToTotals, liveEstimate, rowTotals, summarize, type Totals } from "@/lib/summary";
+import { t, tx } from "@/lib/i18n";
 import type { Attendance } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const DAY_TYPE = { weekday: "Regular rates (Sun – Fri)", saturday: "Saturday rates" } as const;
+const DAY_TYPE = { weekday: tx("Regular rates (Sun – Fri)"), saturday: tx("Saturday rates") } as const;
 
 export default function DailySalaryPage() {
   return (
@@ -47,91 +48,104 @@ function DailySalary() {
   const q = useAttendanceRange(range.start, range.end);
   const rates = useRatePeriods();
   const rows = useMemo(() => q.data ?? [], [q.data]);
-  const record = rows.find((r) => r.work_date === date) ?? null;
-  const isOpen = Boolean(record && !record.check_out);
-  const now = useNow(1000, isOpen);
+  // A date can hold several shifts, each calculated on its own hours
+  const shifts = rows.filter((r) => r.work_date === date).sort((a, b) => a.check_in.localeCompare(b.check_in));
+  const now = useNow(1000, shifts.some((r) => !r.check_out));
   const money = (c: number) => fmtMoney(c, currency);
   const monthTotals = summarize(rows);
 
   return (
     <>
-      <PageHeader title="Daily Salary" description="Exactly how each day's salary was calculated." />
+      <PageHeader title={t("Daily Salary")} description={t("Exactly how each shift's salary was calculated.")} />
 
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="icon" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>
+          <Button variant="outline" size="icon" aria-label={t("Previous day")} onClick={() => setDate(addDays(date, -1))}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <label className="sr-only" htmlFor="day">Select date</label>
+          <label className="sr-only" htmlFor="day">{t("Select date")}</label>
           <Input id="day" type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-auto" />
-          <Button variant="outline" size="icon" aria-label="Next day" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>
+          <Button variant="outline" size="icon" aria-label={t("Next day")} disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>
             <ChevronRight className="h-4 w-4" />
           </Button>
           {date !== today && (
             <Button variant="ghost" onClick={() => setDate(today)}>
-              Today
+              {t("Today")}
             </Button>
           )}
         </div>
 
-        <Card>
-          <CardHeader
-            title={`${fmtDowLong(date)}, ${fmtDate(date)}`}
-            description={
-              record
-                ? `${fmtTime(record.check_in, tz, timeFormat)} – ${record.check_out ? fmtTime(record.check_out, tz, timeFormat) : "still working"}`
-                : "No attendance recorded"
-            }
-            action={
-              record && (
-                <div className="flex flex-wrap gap-1.5">
-                  {isOpen ? <Badge tone="success">Live estimate</Badge> : <Badge tone="primary">Calculated</Badge>}
-                  {record.is_manual && <Badge>Edited</Badge>}
-                </div>
-              )
-            }
-          />
-          <CardBody>
-            {q.isLoading ? (
+        {q.isLoading ? (
+          <Card>
+            <CardBody>
               <Skeleton className="h-48" />
-            ) : !record ? (
+            </CardBody>
+          </Card>
+        ) : shifts.length === 0 ? (
+          <Card>
+            <CardHeader title={`${fmtDowLong(date)}, ${fmtDate(date)}`} description={t("No attendance recorded")} />
+            <CardBody>
               <EmptyState
                 icon={<Receipt className="h-5 w-5" />}
-                title="Nothing to calculate for this day"
-                description="Check in on the dashboard, or add a missed day on the Attendance page."
+                title={t("Nothing to calculate for this day")}
+                description={t("Check in on the dashboard, or add a missed shift on the Attendance page.")}
                 action={
                   <Link href="/attendance">
-                    <Button variant="outline">Go to Attendance</Button>
+                    <Button variant="outline">{t("Go to Attendance")}</Button>
                   </Link>
                 }
               />
-            ) : (
-              <Breakdown record={record} live={isOpen ? liveEstimate(record, rates.data ?? [], now) : null} money={money} />
-            )}
-          </CardBody>
-        </Card>
+            </CardBody>
+          </Card>
+        ) : (
+          shifts.map((record, i) => {
+            const isOpen = !record.check_out;
+            const endsNextDay = record.check_out && dateInTz(record.check_out, tz) !== record.work_date;
+            return (
+              <Card key={record.id}>
+                <CardHeader
+                  title={`${fmtDowLong(date)}, ${fmtDate(date)}${shifts.length > 1 ? ` · ${t("Shift {n} of {total}", { n: i + 1, total: shifts.length })}` : ""}`}
+                  description={`${fmtTime(record.check_in, tz, timeFormat)} – ${
+                    record.check_out
+                      ? `${fmtTime(record.check_out, tz, timeFormat)}${endsNextDay ? ` (${fmtDate(dateInTz(record.check_out, tz))})` : ""}`
+                      : t("still working")
+                  }`}
+                  action={
+                    <div className="flex flex-wrap gap-1.5">
+                      {isOpen ? <Badge tone="success">{t("Live estimate")}</Badge> : <Badge tone="primary">{t("Calculated")}</Badge>}
+                      {record.is_manual && <Badge>{t("Edited")}</Badge>}
+                    </div>
+                  }
+                />
+                <CardBody>
+                  <Breakdown record={record} live={isOpen ? liveEstimate(record, rates.data ?? [], now) : null} money={money} />
+                </CardBody>
+              </Card>
+            );
+          })
+        )}
 
         <Card>
-          <CardHeader title="Daily breakdown for the month" description="Select a day to see its calculation" />
+          <CardHeader title={t("Shifts this month")} description={t("Select a shift to see its calculation")} />
           <div className="mt-3">
             {rows.length === 0 ? (
-              <EmptyState title="No attendance this month" />
+              <EmptyState title={t("No attendance this month")} />
             ) : (
               <TableWrap>
                 <thead>
                   <tr>
-                    <th className={th}>Date</th>
-                    <th className={cn(th, "text-right")}>Normal h</th>
-                    <th className={cn(th, "text-right")}>OT 1 h</th>
-                    <th className={cn(th, "text-right")}>OT 2 h</th>
-                    <th className={cn(th, "text-right")}>Normal pay</th>
-                    <th className={cn(th, "text-right")}>OT pay</th>
-                    <th className={cn(th, "text-right")}>Daily salary</th>
+                    <th className={th}>{t("Shift")}</th>
+                    <th className={cn(th, "text-right")}>{t("Normal h")}</th>
+                    <th className={cn(th, "text-right")}>{t("OT 1 h")}</th>
+                    <th className={cn(th, "text-right")}>{t("OT 2 h")}</th>
+                    <th className={cn(th, "text-right")}>{t("Normal pay")}</th>
+                    <th className={cn(th, "text-right")}>{t("OT pay")}</th>
+                    <th className={cn(th, "text-right")}>{t("Salary")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {[...rows].reverse().map((r) => {
-                    const t = rowTotals(r);
+                  {[...rows].sort((a, b) => b.check_in.localeCompare(a.check_in)).map((r) => {
+                    const tot = rowTotals(r);
                     const sel = r.work_date === date;
                     return (
                       <tr
@@ -143,20 +157,23 @@ function DailySalary() {
                           <button type="button" className="text-left font-medium" onClick={() => setDate(r.work_date)}>
                             {fmtDow(r.work_date)} {fmtDate(r.work_date)}
                           </button>
+                          <span className="tabular block text-xs text-muted">
+                            {fmtTime(r.check_in, tz, timeFormat)} – {r.check_out ? fmtTime(r.check_out, tz, timeFormat) : "…"}
+                          </span>
                         </td>
-                        <td className={cn(td, num)}>{r.check_out ? hours(t.normalSeconds).toFixed(2) : "—"}</td>
-                        <td className={cn(td, num)}>{r.check_out ? hours(t.ot1Seconds).toFixed(2) : "—"}</td>
-                        <td className={cn(td, num)}>{r.check_out ? hours(t.ot2Seconds).toFixed(2) : "—"}</td>
-                        <td className={cn(td, num)}>{r.check_out ? money(t.normalPay) : "—"}</td>
-                        <td className={cn(td, num)}>{r.check_out ? money(t.ot1Pay + t.ot2Pay) : "—"}</td>
-                        <td className={cn(td, num, "font-semibold")}>{r.check_out ? money(t.totalPay) : "Incomplete"}</td>
+                        <td className={cn(td, num)}>{r.check_out ? hours(tot.normalSeconds).toFixed(2) : "—"}</td>
+                        <td className={cn(td, num)}>{r.check_out ? hours(tot.ot1Seconds).toFixed(2) : "—"}</td>
+                        <td className={cn(td, num)}>{r.check_out ? hours(tot.ot2Seconds).toFixed(2) : "—"}</td>
+                        <td className={cn(td, num)}>{r.check_out ? money(tot.normalPay) : "—"}</td>
+                        <td className={cn(td, num)}>{r.check_out ? money(tot.ot1Pay + tot.ot2Pay) : "—"}</td>
+                        <td className={cn(td, num, "font-semibold")}>{r.check_out ? money(tot.totalPay) : t("Incomplete")}</td>
                       </tr>
                     );
                   })}
                 </tbody>
                 <tfoot>
                   <tr className="font-semibold">
-                    <td className={td}>Total ({monthTotals.days} days)</td>
+                    <td className={td}>{t("Total ({n} days)", { n: monthTotals.days })}</td>
                     <td className={cn(td, num)}>{hours(monthTotals.normalSeconds).toFixed(2)}</td>
                     <td className={cn(td, num)}>{hours(monthTotals.ot1Seconds).toFixed(2)}</td>
                     <td className={cn(td, num)}>{hours(monthTotals.ot2Seconds).toFixed(2)}</td>
@@ -183,40 +200,40 @@ function Breakdown({
   live: ReturnType<typeof liveEstimate>;
   money: (c: number) => string;
 }) {
-  let t: Totals;
+  let tot: Totals;
   let rates: [number, number, number];
   let basic: number;
   let ot1Until: number;
   let dayType: keyof typeof DAY_TYPE;
 
   if (live) {
-    t = dayResultToTotals(live);
+    tot = dayResultToTotals(live);
     rates = live.rates;
     basic = Number(live.period.basic_hours);
     ot1Until = Number(live.period.ot1_until_hours);
     dayType = live.dayType;
   } else if (record.check_out && record.total_pay !== null) {
-    t = rowTotals(record);
+    tot = rowTotals(record);
     rates = [Number(record.rate1), Number(record.rate2), Number(record.rate3)];
     basic = Number(record.basic_hours);
     ot1Until = Number(record.ot1_until_hours);
     dayType = record.day_type ?? "weekday";
   } else {
-    return <p className="text-sm text-warning">No hourly rates apply to this date. Add a rate period in Settings.</p>;
+    return <p className="text-sm text-warning">{t("No hourly rates apply to this date. Add a rate period in Settings.")}</p>;
   }
 
   const tiers = [
-    { label: `Normal (first ${basic}h)`, secs: t.normalSeconds, rate: rates[0], pay: t.normalPay },
-    { label: `Overtime level 1 (${basic}h – ${ot1Until}h)`, secs: t.ot1Seconds, rate: rates[1], pay: t.ot1Pay },
-    { label: `Overtime level 2 (after ${ot1Until}h)`, secs: t.ot2Seconds, rate: rates[2], pay: t.ot2Pay },
+    { label: t("Normal (first {h}h)", { h: basic }), secs: tot.normalSeconds, rate: rates[0], pay: tot.normalPay },
+    { label: t("Overtime level 1 ({from}h – {to}h)", { from: basic, to: ot1Until }), secs: tot.ot1Seconds, rate: rates[1], pay: tot.ot1Pay },
+    { label: t("Overtime level 2 (after {h}h)", { h: ot1Until }), secs: tot.ot2Seconds, rate: rates[2], pay: tot.ot2Pay },
   ];
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
       <div>
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted">
-          <Badge tone="neutral">{DAY_TYPE[dayType]}</Badge>
-          <span>Total time worked: <strong className="tabular text-fg">{fmtDuration(t.totalSeconds)}</strong></span>
+          <Badge tone="neutral">{t(DAY_TYPE[dayType])}</Badge>
+          <span>{t("Total time worked:")} <strong className="tabular text-fg">{fmtDuration(tot.totalSeconds)}</strong></span>
         </div>
         <ul className="divide-y divide-border rounded-xl border border-border">
           {tiers.map((tier, i) => (
@@ -234,25 +251,25 @@ function Breakdown({
             </li>
           ))}
           <li className="flex items-center justify-between gap-2 bg-subtle/60 p-3 md:p-4">
-            <p className="font-semibold">{live ? "Estimated daily salary" : "Daily salary"}</p>
-            <p className="tabular text-lg font-semibold">{money(t.totalPay)}</p>
+            <p className="font-semibold">{live ? t("Estimated shift salary") : t("Shift salary")}</p>
+            <p className="tabular text-lg font-semibold">{money(tot.totalPay)}</p>
           </li>
         </ul>
       </div>
       <div className="space-y-3 text-sm">
         <div className="rounded-xl bg-subtle p-4">
-          <p className="mb-2 font-medium">Applied hourly rates</p>
+          <p className="mb-2 font-medium">{t("Applied hourly rates")}</p>
           <dl className="tabular space-y-1">
-            <div className="flex justify-between"><dt className="text-muted">Rate 1</dt><dd>{money(toCents(rates[0]))}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted">Rate 2</dt><dd>{money(toCents(rates[1]))}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted">Rate 3</dt><dd>{money(toCents(rates[2]))}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted">{t("Rate 1")}</dt><dd>{money(toCents(rates[0]))}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted">{t("Rate 2")}</dt><dd>{money(toCents(rates[1]))}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted">{t("Rate 3")}</dt><dd>{money(toCents(rates[2]))}</dd></div>
           </dl>
         </div>
         <p className="flex gap-2 text-xs text-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           {live
-            ? "Updates every second while you are checked in. The final amount is calculated by the server when you check out."
-            : "These rates were saved with the record when it was calculated, so later rate changes don't alter it."}
+            ? t("Updates every second while you are checked in. The final amount is calculated by the server when you check out.")
+            : t("These rates were saved with the record when it was calculated, so later rate changes don't alter it.")}
         </p>
       </div>
     </div>

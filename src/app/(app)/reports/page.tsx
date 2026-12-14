@@ -6,17 +6,18 @@ import { toast } from "sonner";
 import { Button, Card, CardBody, CardHeader, Field, MonthPicker, PageHeader, Select, Skeleton, TableWrap, td, th } from "@/components/ui";
 import { buildReport, REPORT_TYPES, type ColType, type ReportType } from "@/lib/export/report";
 import { fmtNumber, todayISO } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { useAllAttendance, useCategories, useClosings, usePrefs, useTransactions } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_TYPES: ReportType[] = ["allocation", "transactions", "savings"];
 
-function show(v: unknown, t: ColType) {
+function show(v: unknown, type: ColType) {
   if (v === null || v === undefined || v === "") return "";
   if (typeof v !== "number") return String(v);
-  if (t === "money") return fmtNumber(v);
-  if (t === "hours") return v.toFixed(2);
-  if (t === "pct") return `${fmtNumber(v)}%`;
+  if (type === "money") return fmtNumber(v);
+  if (type === "hours") return v.toFixed(2);
+  if (type === "pct") return `${fmtNumber(v)}%`;
   return String(v);
 }
 
@@ -56,9 +57,9 @@ export default function ReportsPage() {
       if (fmt === "pdf") await r.exportPdf(report);
       else if (fmt === "xlsx") await r.exportXlsx(report);
       else r.exportCsv(report);
-      toast.success(`${fmt.toUpperCase()} downloaded`);
+      toast.success(t("{format} downloaded", { format: fmt.toUpperCase() }));
     } catch (e) {
-      toast.error(`Export failed: ${(e as Error).message}`);
+      toast.error(t("Export failed: {error}", { error: (e as Error).message }));
     } finally {
       setBusy(null);
     }
@@ -68,16 +69,16 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Reports" description="Generate professional monthly reports and export them as PDF, Excel or CSV." />
+      <PageHeader title={t("Reports")} description={t("Generate professional monthly reports and export them as PDF, Excel or CSV.")} />
 
       <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
         <div className="space-y-4">
           <Card>
-            <CardHeader title="Report type" />
+            <CardHeader title={t("Report type")} />
             <CardBody className="space-y-4">
               {groups.map((g) => (
                 <fieldset key={g}>
-                  <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{g === "All" ? "Complete" : g}</legend>
+                  <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{g === "All" ? t("Complete") : g === "Salary" ? t("Salary") : t("Financial")}</legend>
                   <div className="space-y-1.5">
                     {REPORT_TYPES.filter((r) => r.group === g).map((r) => (
                       <label
@@ -96,8 +97,8 @@ export default function ReportsPage() {
                           className="mt-1 h-4 w-4 accent-[var(--primary)]"
                         />
                         <span>
-                          <span className="block text-sm font-medium">{r.label}</span>
-                          <span className="block text-xs text-muted">{r.description}</span>
+                          <span className="block text-sm font-medium">{t(r.label)}</span>
+                          <span className="block text-xs text-muted">{t(r.description)}</span>
                         </span>
                       </label>
                     ))}
@@ -113,15 +114,15 @@ export default function ReportsPage() {
             <CardBody className="flex flex-wrap items-end gap-4">
               {type !== "history" && (
                 <div className="space-y-1.5">
-                  <p className="text-sm font-medium">Month</p>
+                  <p className="text-sm font-medium">{t("Month")}</p>
                   <MonthPicker value={month} onChange={setMonth} max={current} />
                 </div>
               )}
               {CATEGORY_TYPES.includes(type) && (
-                <Field label="Financial category" className="min-w-52">
+                <Field label={t("Financial category")} className="min-w-52">
                   {(p) => (
                     <Select {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                      <option value="all">All categories</option>
+                      <option value="all">{t("All categories")}</option>
                       {(cats.data ?? []).map((c) => (
                         <option key={c.id} value={c.id}>{c.name}</option>
                       ))}
@@ -144,7 +145,10 @@ export default function ReportsPage() {
           </Card>
 
           <Card>
-            <CardHeader title={report ? report.title : "Preview"} description={report ? `${report.period} · amounts in ${report.meta.currency}` : undefined} />
+            <CardHeader
+              title={report ? report.title : t("Preview")}
+              description={report ? t("{period} · amounts in {currency} · exported files are in English", { period: report.period, currency: report.meta.currency }) : undefined}
+            />
             <CardBody className="space-y-6">
               {!report ? (
                 <Skeleton className="h-64" />
@@ -162,7 +166,7 @@ export default function ReportsPage() {
                         ))}
                       </dl>
                     ) : s.rows.length === 0 ? (
-                      <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted">No records for this period.</p>
+                      <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted">{t("No records for this period.")}</p>
                     ) : (
                       <div className="rounded-xl border border-border">
                         <TableWrap className="max-h-96 overflow-y-auto">

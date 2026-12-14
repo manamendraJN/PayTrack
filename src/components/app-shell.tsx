@@ -24,29 +24,31 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useClock } from "@/components/clock";
+import { LangToggle } from "@/components/lang-switch";
 import { useConfirm } from "@/components/providers";
 import { Dialog } from "@/components/ui";
 import { fmtTime } from "@/lib/format";
 import { qk, tableKeys, usePrefs, useSettings, useUser } from "@/lib/queries";
-import { getSupabase } from "@/lib/supabase/client";
+import { getSupabase, setActingAs, useActingAs } from "@/lib/supabase/client";
+import { setLang, t, tx } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export const NAV = [
-  { href: "/", label: "Dashboard", short: "Home", icon: LayoutDashboard },
-  { href: "/attendance", label: "Attendance", short: "Attendance", icon: CalendarCheck },
-  { href: "/daily-salary", label: "Daily Salary", short: "Daily", icon: Receipt },
-  { href: "/monthly-salary", label: "Monthly Salary", short: "Monthly", icon: CalendarRange },
-  { href: "/finance", label: "Financial Management", short: "Finance", icon: PieChart },
-  { href: "/savings", label: "Savings Tracker", short: "Savings", icon: PiggyBank },
-  { href: "/analytics", label: "Analytics", short: "Analytics", icon: BarChart3 },
-  { href: "/reports", label: "Reports", short: "Reports", icon: FileText },
-  { href: "/settings", label: "Settings", short: "Settings", icon: Settings },
+  { href: "/", label: tx("Dashboard"), short: tx("Home"), icon: LayoutDashboard },
+  { href: "/attendance", label: tx("Attendance"), short: tx("Attendance"), icon: CalendarCheck },
+  { href: "/daily-salary", label: tx("Daily Salary"), short: tx("Daily"), icon: Receipt },
+  { href: "/monthly-salary", label: tx("Monthly Salary"), short: tx("Monthly"), icon: CalendarRange },
+  { href: "/finance", label: tx("Financial Management"), short: tx("Finance"), icon: PieChart },
+  { href: "/savings", label: tx("Savings Tracker"), short: tx("Savings"), icon: PiggyBank },
+  { href: "/analytics", label: tx("Analytics"), short: tx("Analytics"), icon: BarChart3 },
+  { href: "/reports", label: tx("Reports"), short: tx("Reports"), icon: FileText },
+  { href: "/settings", label: tx("Settings"), short: tx("Settings"), icon: Settings },
 ] as const;
 
 type NavItem = { href: string; label: string; short: string; icon: typeof LayoutDashboard };
 
 /** Only present for the super admin; everyone else never sees this entry. */
-const ADMIN_ITEM: NavItem = { href: "/admin", label: "Administration", short: "Admin", icon: ShieldCheck };
+const ADMIN_ITEM: NavItem = { href: "/admin", label: tx("Administration"), short: tx("Admin"), icon: ShieldCheck };
 
 export function useIsSuperAdmin() {
   const { data: user } = useUser();
@@ -74,14 +76,19 @@ export function applyTheme(theme: "system" | "light" | "dark") {
 
 function useThemeSync() {
   const { data } = useSettings();
+  const acting = useActingAs();
   useEffect(() => {
     if (data?.theme) applyTheme(data.theme);
   }, [data?.theme]);
+  // The account's language follows the person to every device (not while viewing someone else's account)
+  useEffect(() => {
+    if (data?.language && !acting) setLang(data.language);
+  }, [data?.language, acting]);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => {
-      const t = (localStorage.getItem("paytrack-theme") as "system" | "light" | "dark") ?? "system";
-      if (t === "system") applyTheme("system");
+      const saved = (localStorage.getItem("paytrack-theme") as "system" | "light" | "dark") ?? "system";
+      if (saved === "system") applyTheme("system");
     };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
@@ -104,7 +111,7 @@ function ThemeToggle({ className }: { className?: string }) {
     <button
       type="button"
       onClick={toggle}
-      aria-label="Toggle dark mode"
+      aria-label={t("Toggle dark mode")}
       className={cn("grid h-10 w-10 place-items-center rounded-xl text-muted hover:bg-subtle hover:text-fg", className)}
     >
       <Sun className="hidden h-5 w-5 dark:block" />
@@ -145,7 +152,7 @@ function useAutoFinalize() {
       .then(({ data, error }) => {
         if (!error && typeof data === "number" && data > 0) {
           qc.invalidateQueries({ queryKey: qk.closings });
-          toast.success(`Salary allocated for ${data} completed month${data > 1 ? "s" : ""}.`);
+          toast.success(t("Salary allocated for completed months: {n}", { n: data }));
         }
       });
   }, [qc]);
@@ -157,6 +164,7 @@ function useSignOutRedirect() {
   useEffect(() => {
     const { data } = getSupabase().auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
+        setActingAs(null);
         qc.clear();
         router.replace("/login");
         router.refresh();
@@ -172,7 +180,7 @@ function useSignOutRedirect() {
 
 function Brand({ compact }: { compact?: boolean }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5 rounded-xl" aria-label="PayTrack home">
+    <Link href="/" className="flex items-center gap-2.5 rounded-xl" aria-label={t("PayTrack home")}>
       <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-fg">
         <Wallet className="h-5 w-5" aria-hidden />
       </span>
@@ -184,7 +192,7 @@ function Brand({ compact }: { compact?: boolean }) {
 function useSignOut() {
   const confirm = useConfirm();
   return async () => {
-    const ok = await confirm({ title: "Sign out?", description: "You'll need your password to sign in again.", confirmText: "Sign out" });
+    const ok = await confirm({ title: t("Sign out?"), description: t("You'll need your password to sign in again."), confirmText: t("Sign out") });
     if (ok) await getSupabase().auth.signOut();
   };
 }
@@ -205,7 +213,7 @@ function Sidebar() {
           <Brand />
         </span>
       </div>
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-2.5 py-2 lg:px-3">
+      <nav aria-label={t("Main")} className="flex-1 overflow-y-auto px-2.5 py-2 lg:px-3">
         <ul className="space-y-1">
           {items.map((item) => {
             const active = isActive(path, item.href);
@@ -221,8 +229,8 @@ function Sidebar() {
                   )}
                 >
                   <Icon className="h-5 w-5 shrink-0" aria-hidden />
-                  <span className="lg:hidden">{item.short}</span>
-                  <span className="hidden lg:inline">{item.label}</span>
+                  <span className="lg:hidden">{t(item.short)}</span>
+                  <span className="hidden lg:inline">{t(item.label)}</span>
                 </Link>
               </li>
             );
@@ -232,14 +240,15 @@ function Sidebar() {
       <div className="border-t border-border p-2.5 lg:p-3">
         <div className="flex flex-col items-center gap-1 lg:flex-row">
           <div className="hidden min-w-0 flex-1 lg:block">
-            <p className="truncate text-sm font-medium">{settings?.display_name || "My account"}</p>
+            <p className="truncate text-sm font-medium">{settings?.display_name || t("My account")}</p>
             <p className="truncate text-xs text-muted">{user?.email}</p>
           </div>
+          <LangToggle />
           <ThemeToggle />
           <button
             type="button"
             onClick={signOut}
-            aria-label="Sign out"
+            aria-label={t("Sign out")}
             className="grid h-10 w-10 place-items-center rounded-xl text-muted hover:bg-subtle hover:text-fg"
           >
             <LogOut className="h-5 w-5" />
@@ -257,8 +266,11 @@ function MobileTopBar() {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface/90 px-4 backdrop-blur md:hidden">
       <Brand compact />
-      <p className="text-sm font-semibold">{current?.label ?? "PayTrack"}</p>
-      <ThemeToggle className="-mr-2" />
+      <p className="text-sm font-semibold">{current ? t(current.label) : "PayTrack"}</p>
+      <div className="-mr-2 flex items-center">
+        <LangToggle />
+        <ThemeToggle />
+      </div>
     </header>
   );
 }
@@ -270,17 +282,17 @@ function ClockFab() {
   const { tz, timeFormat } = usePrefs();
   const router = useRouter();
   const working = clock.status === "working";
-  const label = working ? "Check out" : clock.status === "not_started" ? "Check in" : "Attendance";
+  const label = working ? t("Check out") : clock.canCheckIn ? t("Check in") : t("Attendance");
 
   const onClick = async () => {
     if (working) {
       const ok = await confirm({
-        title: "Check out now?",
-        description: `Your shift will end at ${fmtTime(new Date().toISOString(), tz, timeFormat)}.`,
-        confirmText: "Check out",
+        title: t("Check out now?"),
+        description: t("Your shift will end at {time}.", { time: fmtTime(new Date().toISOString(), tz, timeFormat) }),
+        confirmText: t("Check out"),
       });
       if (ok) clock.checkOut.mutate(undefined);
-    } else if (clock.status === "not_started" && clock.hasRates) {
+    } else if (clock.canCheckIn && clock.hasRates) {
       clock.checkIn.mutate(undefined);
     } else {
       router.push(clock.hasRates || clock.ratesLoading ? "/attendance" : "/settings");
@@ -296,11 +308,11 @@ function ClockFab() {
         aria-label={label}
         className={cn(
           "-mt-6 flex h-16 w-16 flex-col items-center justify-center rounded-full text-white shadow-lg ring-4 ring-background transition-colors disabled:opacity-70",
-          working ? "bg-primary" : clock.status === "not_started" ? "bg-success-solid" : "bg-border-strong text-fg",
+          working ? "bg-primary" : clock.canCheckIn ? "bg-success-solid" : "bg-border-strong text-fg",
         )}
       >
         {working ? <LogOut className="h-6 w-6" aria-hidden /> : <LogIn className="h-6 w-6" aria-hidden />}
-        <span className="mt-0.5 text-[10px] font-semibold leading-none">{working ? "Out" : "In"}</span>
+        <span className="mt-0.5 text-[10px] font-semibold leading-none">{working ? t("Out") : t("In")}</span>
       </button>
     </li>
   );
@@ -330,7 +342,7 @@ function BottomNav() {
           )}
         >
           <Icon className="h-5 w-5" aria-hidden />
-          {n.short}
+          {t(n.short)}
         </Link>
       </li>
     );
@@ -339,7 +351,7 @@ function BottomNav() {
   return (
     <>
       <nav
-        aria-label="Main"
+        aria-label={t("Main")}
         className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur md:hidden"
       >
         <ul className="grid grid-cols-5 items-end">
@@ -357,12 +369,12 @@ function BottomNav() {
               )}
             >
               <Menu className="h-5 w-5" aria-hidden />
-              More
+              {t("More")}
             </button>
           </li>
         </ul>
       </nav>
-      <Dialog open={more} onClose={() => setMore(false)} title="All sections">
+      <Dialog open={more} onClose={() => setMore(false)} title={t("All sections")}>
         <ul className="grid grid-cols-3 gap-2">
           {items.map((n) => {
             const Icon = n.icon;
@@ -378,7 +390,7 @@ function BottomNav() {
                   )}
                 >
                   <Icon className="h-5 w-5" aria-hidden />
-                  {n.label}
+                  {t(n.label)}
                 </Link>
               </li>
             );
@@ -392,10 +404,42 @@ function BottomNav() {
           }}
           className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border text-sm font-medium text-danger hover:bg-danger-soft"
         >
-          <LogOut className="h-4 w-4" aria-hidden /> Sign out
+          <LogOut className="h-4 w-4" aria-hidden /> {t("Sign out")}
         </button>
       </Dialog>
     </>
+  );
+}
+
+/** Shown on every page while a super admin has another account open. */
+function ActingBanner() {
+  const acting = useActingAs();
+  const qc = useQueryClient();
+  const router = useRouter();
+  if (!acting) return null;
+  return (
+    <div
+      role="status"
+      className="sticky top-14 z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-2 bg-warning-solid px-4 py-2.5 text-sm font-medium text-white md:top-0 md:mx-0 md:rounded-xl"
+    >
+      <span className="inline-flex items-center gap-2">
+        <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
+        <span>
+          {t("Viewing {name}'s account. Every change is saved to their account.", { name: acting.label })}
+        </span>
+      </span>
+      <button
+        type="button"
+        className="min-h-9 rounded-lg bg-white/20 px-3 font-semibold hover:bg-white/30"
+        onClick={() => {
+          setActingAs(null);
+          qc.clear(); // drop every cached screen of that account
+          router.push("/admin");
+        }}
+      >
+        {t("Exit")}
+      </button>
+    </div>
   );
 }
 
@@ -409,7 +453,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
       <MobileTopBar />
       <main className="pb-28 md:pb-10 md:pl-[84px] lg:pl-64">
-        <div className="mx-auto w-full max-w-7xl px-4 pt-5 md:px-6 md:pt-8 lg:px-8">{children}</div>
+        <div className="mx-auto w-full max-w-7xl px-4 pt-5 md:px-6 md:pt-8 lg:px-8">
+          <ActingBanner />
+          {children}
+        </div>
       </main>
       <BottomNav />
     </div>

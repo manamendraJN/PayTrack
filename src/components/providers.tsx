@@ -1,9 +1,10 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import { Button, Dialog } from "@/components/ui";
+import { setLang, storedLang, t, useLang } from "@/lib/i18n";
 
 /* -------------------------------------------------------------------------- */
 /* Confirm dialog (promise based)                                              */
@@ -47,10 +48,10 @@ function ConfirmProvider({ children }: { children: ReactNode }) {
         footer={
           <>
             <Button variant="secondary" onClick={() => close(false)}>
-              {opts?.cancelText ?? "Cancel"}
+              {opts?.cancelText ?? t("Cancel")}
             </Button>
             <Button variant={opts?.tone === "danger" ? "danger" : "primary"} onClick={() => close(true)} autoFocus>
-              {opts?.confirmText ?? "Confirm"}
+              {opts?.confirmText ?? t("Confirm")}
             </Button>
           </>
         }
@@ -59,6 +60,24 @@ function ConfirmProvider({ children }: { children: ReactNode }) {
       </Dialog>
     </ConfirmContext.Provider>
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Language                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Re-mounts the app when the language changes, so every text and date on
+ * screen is shown again in the new language. The page first renders in
+ * English (same as the server), then switches to this device's language.
+ */
+function LangProvider({ children }: { children: ReactNode }) {
+  const lang = useLang();
+  useEffect(() => {
+    const saved = storedLang();
+    if (saved) setLang(saved);
+  }, []);
+  return <Fragment key={lang}>{children}</Fragment>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -79,7 +98,9 @@ export function Providers({ children }: { children: ReactNode }) {
   );
   return (
     <QueryClientProvider client={client}>
-      <ConfirmProvider>{children}</ConfirmProvider>
+      <LangProvider>
+        <ConfirmProvider>{children}</ConfirmProvider>
+      </LangProvider>
       <Toaster
         position="top-center"
         richColors

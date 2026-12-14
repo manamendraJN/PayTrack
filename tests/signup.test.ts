@@ -14,7 +14,7 @@ it("a new login can be created by Supabase Auth (supabase_auth_admin)", async ()
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     create role supabase_auth_admin nologin;
     create schema auth;
-    create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb, created_at timestamptz default now());
+    create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb, banned_until timestamptz, created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth to authenticated, supabase_auth_admin;
     grant all on auth.users to supabase_auth_admin;

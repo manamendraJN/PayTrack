@@ -3,8 +3,10 @@
 import { Lock, Mail, ShieldCheck, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LangSwitch } from "@/components/lang-switch";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { errorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 import { getSupabase } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -21,7 +23,7 @@ export default function LoginPage() {
     try {
       const { error } = await getSupabase().auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
-        setError(error.message === "Invalid login credentials" ? "Incorrect email or password." : errorMessage(error));
+        setError(error.message === "Invalid login credentials" ? t("Incorrect email or password.") : errorMessage(error));
         return;
       }
       router.replace("/");
@@ -40,13 +42,13 @@ export default function LoginPage() {
           <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-fg shadow-lg">
             <Wallet className="h-7 w-7" aria-hidden />
           </span>
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in to PayTrack</h1>
-          <p className="mt-1 text-sm text-muted">Attendance, salary and savings in one place.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("Sign in to PayTrack")}</h1>
+          <p className="mt-1 text-sm text-muted">{t("Attendance, salary and savings in one place.")}</p>
         </div>
 
         <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-card" noValidate>
           {error && <Alert tone="danger">{error}</Alert>}
-          <Field label="Email">
+          <Field label={t("Email")}>
             {(p) => (
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -63,7 +65,7 @@ export default function LoginPage() {
               </div>
             )}
           </Field>
-          <Field label="Password">
+          <Field label={t("Password")}>
             {(p) => (
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -80,12 +82,15 @@ export default function LoginPage() {
             )}
           </Field>
           <Button type="submit" size="lg" className="w-full" loading={loading} disabled={!email || !password}>
-            Sign in
+            {t("Sign in")}
           </Button>
         </form>
         <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-muted">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Private account · data protected by row-level security
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> {t("Private account · data protected by row-level security")}
         </p>
+        <div className="mt-4 flex justify-center">
+          <LangSwitch />
+        </div>
       </div>
     </main>
   );

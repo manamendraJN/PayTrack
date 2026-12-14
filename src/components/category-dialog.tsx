@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Alert, Button, Dialog, Field, Input, Switch } from "@/components/ui";
 import { must, useAction, useCategories } from "@/lib/queries";
+import { t } from "@/lib/i18n";
 import { getSupabase } from "@/lib/supabase/client";
 import type { Category } from "@/lib/types";
 
@@ -44,19 +45,19 @@ function CategoryForm({ open, onClose, category }: CategoryDialogProps) {
       const maxOrder = list.reduce((m, c) => Math.max(m, c.sort_order), 0);
       return must(getSupabase().from("categories").insert({ ...payload, sort_order: maxOrder + 1 }));
     },
-    { tables: ["categories"], success: editing ? "Category updated" : "Category added" },
+    { tables: ["categories"], success: editing ? t("Category updated") : t("Category added") },
   );
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const p = Number(pct);
     let err: string | null = null;
-    if (!name.trim()) err = "Enter a category name.";
+    if (!name.trim()) err = t("Enter a category name.");
     else if (list.some((c) => c.id !== category?.id && c.name.trim().toLowerCase() === name.trim().toLowerCase()))
-      err = "A category with that name already exists.";
-    else if (!Number.isFinite(p) || p < 0 || p > 100) err = "Percentage must be between 0 and 100.";
+      err = t("A category with that name already exists.");
+    else if (!Number.isFinite(p) || p < 0 || p > 100) err = t("Percentage must be between 0 and 100.");
     else if ((category?.is_active ?? true) && othersPct + p > 100.0001)
-      err = `Only ${Math.max(0, 100 - othersPct).toFixed(2)}% is left to allocate.`;
+      err = t("Only {pct}% is left to allocate.", { pct: Math.max(0, 100 - othersPct).toFixed(2) });
     setError(err);
     if (!err) save.mutate(undefined, { onSuccess: onClose });
   };
@@ -66,20 +67,20 @@ function CategoryForm({ open, onClose, category }: CategoryDialogProps) {
       open={open}
       onClose={onClose}
       size="sm"
-      title={editing ? "Edit category" : "Add category"}
+      title={editing ? t("Edit category") : t("Add category")}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="category-form" loading={save.isPending}>{editing ? "Save" : "Add category"}</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" form="category-form" loading={save.isPending}>{editing ? t("Save") : t("Add category")}</Button>
         </>
       }
     >
       <form id="category-form" onSubmit={onSubmit} className="space-y-4" noValidate>
         {error && <Alert tone="danger">{error}</Alert>}
-        <Field label="Name" required>
-          {(p) => <Input {...p} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="e.g. Emergency Fund" />}
+        <Field label={t("Name")} required>
+          {(p) => <Input {...p} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. Emergency Fund")} />}
         </Field>
-        <Field label="Allocation percentage" hint={`${Math.max(0, 100 - othersPct).toFixed(2)}% available`}>
+        <Field label={t("Allocation percentage")} hint={t("{pct}% available", { pct: Math.max(0, 100 - othersPct).toFixed(2) })}>
           {(p) => (
             <div className="relative">
               <Input {...p} type="number" inputMode="decimal" min={0} max={100} step="0.01" value={pct} onChange={(e) => setPct(e.target.value)} className="pr-8" />
@@ -88,14 +89,14 @@ function CategoryForm({ open, onClose, category }: CategoryDialogProps) {
           )}
         </Field>
         <fieldset>
-          <legend className="mb-2 text-sm font-medium">Colour</legend>
+          <legend className="mb-2 text-sm font-medium">{t("Colour")}</legend>
           <div className="flex flex-wrap gap-2">
             {CATEGORY_COLORS.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setColor(c)}
-                aria-label={`Colour ${c}`}
+                aria-label={`${t("Colour")} ${c}`}
                 aria-pressed={color === c}
                 className="grid h-10 w-10 place-items-center rounded-full border-2 transition-colors"
                 style={{ borderColor: color === c ? c : "transparent" }}
@@ -108,8 +109,8 @@ function CategoryForm({ open, onClose, category }: CategoryDialogProps) {
         <Switch
           checked={isSavings}
           onChange={setIsSavings}
-          label="Counts as savings"
-          description="Included in total accumulated savings. Turn off for spending categories."
+          label={t("Counts as savings")}
+          description={t("Included in total accumulated savings. Turn off for spending categories.")}
         />
       </form>
     </Dialog>

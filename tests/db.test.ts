@@ -18,7 +18,8 @@ create role authenticated nologin;
 create role service_role nologin bypassrls;
 create schema auth;
 grant usage on schema auth to authenticated, anon;
-create table auth.users (id uuid primary key, email text, created_at timestamptz not null default now());
+create table auth.users (id uuid primary key, email text, created_at timestamptz not null default now(),
+  raw_app_meta_data jsonb not null default '{}', banned_until timestamptz);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant execute on function auth.uid() to authenticated, anon;
@@ -157,8 +158,8 @@ describe("salary trigger matches the TypeScript engine", () => {
 });
 
 describe("validation", () => {
-  it("rejects a duplicate record for the same date", async () => {
-    await expect(manual("2026-11-02", "09:00", "10:00")).rejects.toThrow(/attendance_one_per_day|duplicate/);
+  it("rejects a shift that overlaps another one", async () => {
+    await expect(manual("2026-11-02", "09:00", "10:00")).rejects.toThrow(/overlaps the shift that started on 2026-11-02 at 08:00/);
   });
   it("rejects check-out before check-in", async () => {
     await expect(manual("2026-11-12", "10:00", "09:00")).rejects.toThrow(/attendance_out_after_in/);
@@ -184,7 +185,7 @@ describe("validation", () => {
 describe("incomplete records, check-in / check-out RPCs", () => {
   it("an open record blocks a new check-in until it is completed", async () => {
     await manual("2026-11-20", "08:00", null);
-    await expect(asUser(USER, () => q(`select check_in()`))).rejects.toThrow(/has no check-out time/);
+    await expect(asUser(USER, () => q(`select check_in()`))).rejects.toThrow(/already checked in/);
     const [open] = await q(`select total_pay from attendance where work_date = '2026-11-20'`);
     expect(open.total_pay).toBeNull();
     // complete it manually
@@ -411,5 +412,112 @@ describe("nightly backup job query", () => {
     const mine = doc.accounts.find((a: { id: string }) => a.id === USER);
     expect(mine.backup.format).toBe("paytrack-backup");
     expect(mine.backup.attendance.length).toBeGreaterThan(5);
+  });
+});
+
+describe("shifts are not tied to calendar days", () => {
+  it("two shifts can start on the same date, each calculated on its own hours", async () => {
+    const a = await manual("2026-09-07", "00:30", "06:30"); // 6h
+    const b = await manual("2026-09-07", "18:00", "2026-09-08 02:00"); // 8h, ends next morning
+    expect(num(a.total_pay)).toBe(6 * 500);
+    expect(num(b.total_pay)).toBe(8 * 500); // no overtime: 14h that date, but no shift is over 8h
+    const c = await manual("2026-09-08", "18:00", "2026-09-09 03:00"); // next evening after finishing that morning
+    expect(num(c.total_seconds)).toBe(9 * 3600);
+  });
+
+  it("a new shift can start exactly when the previous one ends", async () => {
+    const r = await manual("2026-09-07", "06:30", "07:00");
+    expect(num(r.total_seconds)).toBe(1800);
+  });
+
+  it("a new shift can only start after the previous one has finished", async () => {
+    await expect(manual("2026-09-07", "05:00", "09:00")).rejects.toThrow(/overlaps the shift that started on 2026-09-07 at 00:30/);
+    await expect(manual("2026-09-07", "23:00", "2026-09-08 01:00")).rejects.toThrow(/overlaps the shift that started on 2026-09-07 at 18:00/);
+    // editing a shift into another one is refused too
+    await expect(
+      asUser(USER, () => q(`update attendance set check_in = '2026-09-07 06:00+03:00' where work_date = '2026-09-07' and check_in > '2026-09-07 12:00+03:00'`)),
+    ).rejects.toThrow(/overlaps/);
+  });
+
+  it("an open shift blocks the next 24 hours until it is checked out", async () => {
+    const open = await manual("2026-09-10", "10:00", null);
+    await expect(manual("2026-09-10", "12:00", "13:00")).rejects.toThrow(/overlaps/);
+    await expect(asUser(USER, () => q(`select check_in()`))).rejects.toThrow(/already checked in/);
+    await asUser(USER, () => q(`update attendance set check_out = '2026-09-10 14:00+03:00' where id = $1`, [open.id]));
+    expect(num((await manual("2026-09-10", "14:00", "15:00")).total_seconds)).toBe(3600);
+  });
+
+  it("check_in works again after checking out on the same date", async () => {
+    const [ci] = await asUser(USER, () => q<{ r: { id: string } }>(`select to_jsonb(check_in()) as r`));
+    expect(ci.r.id).toBeTruthy();
+    await db.exec(`delete from attendance where id = '${ci.r.id}'`);
+  });
+});
+
+describe("super admin: open another account", () => {
+  /** Run as `uid` with the app's "open account" header set to `actAs`. */
+  async function actingAs<T>(uid: string, actAs: string, fn: () => Promise<T>): Promise<T> {
+    await db.exec(`set request.headers = '${JSON.stringify({ "x-act-as": actAs })}'`);
+    try {
+      return await asUser(uid, fn);
+    } finally {
+      await db.exec(`reset request.headers`);
+    }
+  }
+  const setRole = (uid: string, role: string | null) =>
+    q(`update auth.users set raw_app_meta_data = $2::jsonb where id = $1`, [uid, JSON.stringify(role ? { role } : {})]);
+
+  it("a normal user can't open someone else's account", async () => {
+    await expect(actingAs(OTHER, USER, () => q(`select count(*) from attendance`))).rejects.toThrow(/Only a super admin/);
+  });
+
+  it("a super admin sees and edits the opened account's data, and the audit log names the admin", async () => {
+    await setRole(OTHER, "super_admin");
+    const [{ n: own }] = await asUser(OTHER, () => q<{ n: string }>(`select count(*) n from attendance`));
+    expect(Number(own)).toBe(0); // without the header: only their own data
+    const [{ n }] = await actingAs(OTHER, USER, () => q<{ n: string }>(`select count(*) n from attendance`));
+    expect(Number(n)).toBeGreaterThan(5);
+
+    // edit, add and delete in the opened account
+    const [ed] = await actingAs(OTHER, USER, () =>
+      q<{ id: string; user_id: string }>(`update attendance set note = 'fixed by admin' where work_date = '2026-11-03' returning id, user_id`),
+    );
+    expect(ed.user_id).toBe(USER);
+    const [added] = await actingAs(OTHER, USER, () =>
+      q<{ id: string; user_id: string; total_pay: string }>(
+        `insert into attendance (work_date, check_in, check_out) values ('2026-08-03', '2026-08-03 08:00+03:00', '2026-08-03 16:00+03:00') returning id, user_id, total_pay`,
+      ),
+    );
+    expect(added.user_id).toBe(USER); // belongs to the opened account
+    expect(Number(added.total_pay)).toBe(4000); // calculated with that account's rates
+    await actingAs(OTHER, USER, () => q(`delete from attendance where id = $1`, [added.id]));
+    const audit = await q<{ action: string; user_id: string; changed_by: string }>(
+      `select action, user_id, changed_by from audit_log where record_id in ($1, $2) and changed_by = $3 order by id`,
+      [ed.id, added.id, OTHER],
+    );
+    expect(audit.map((a) => a.action)).toEqual(["update", "insert", "delete"]);
+    expect(audit.every((a) => a.user_id === USER && a.changed_by === OTHER)).toBe(true);
+
+    // RPCs work on the opened account too
+    const [r] = await actingAs(OTHER, USER, () => q<{ n: number }>(`select recalculate_attendance('2026-11-03', '2026-11-03') as n`));
+    expect(r.n).toBe(1);
+  });
+
+  it("removing the role or blocking the admin takes effect immediately", async () => {
+    await q(`update auth.users set banned_until = now() + interval '1 day' where id = $1`, [OTHER]);
+    await expect(actingAs(OTHER, USER, () => q(`select count(*) from attendance`))).rejects.toThrow(/Only a super admin/);
+    await q(`update auth.users set banned_until = null where id = $1`, [OTHER]);
+    await setRole(OTHER, null);
+    await expect(actingAs(OTHER, USER, () => q(`select count(*) from attendance`))).rejects.toThrow(/Only a super admin/);
+  });
+
+  it("the migration leaves nothing that still means 'the signed-in user'", async () => {
+    const fns = await q(
+      `select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and prosrc like '%auth.uid()%' and proname not in ('acting_uid', 'is_super_admin')`,
+    );
+    expect(fns).toEqual([]);
+    const pols = await q(`select policyname from pg_policies where schemaname = 'public' and (qual like '%auth.uid()%' or with_check like '%auth.uid()%')`);
+    expect(pols).toEqual([]);
   });
 });

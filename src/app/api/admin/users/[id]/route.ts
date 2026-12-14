@@ -10,9 +10,10 @@ type Action =
   | { action: "unban" }
   | { action: "wipe" }
   | { action: "rename"; displayName: string }
-  | { action: "role"; role: "super_admin" | "user" };
+  | { action: "role"; role: "super_admin" | "user" }
+  | { action: "open" };
 
-/** Account actions: reset password, block/unblock, wipe data, rename, change role. */
+/** Account actions: reset password, block/unblock, wipe data, rename, change role, open (logged only). */
 export async function PATCH(request: Request, { params }: Ctx) {
   const admin = await getSuperAdmin();
   if (!admin) return notFound();
@@ -65,6 +66,11 @@ export async function PATCH(request: Request, { params }: Ctx) {
       const { error } = await sb.auth.admin.updateUserById(id, { app_metadata: meta });
       if (error) return badRequest(error.message);
       await logAdmin(admin, "change_role", who, { role: body.role });
+      break;
+    }
+    case "open": {
+      // The database lets a super admin work on any account; this records when they do
+      await logAdmin(admin, "open_account", who);
       break;
     }
     default:

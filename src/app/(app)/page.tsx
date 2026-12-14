@@ -22,14 +22,15 @@ import { Alert, Badge, Button, Card, CardBody, CardHeader, PageHeader, StatCard 
 import { allocate } from "@/lib/calc";
 import { fmtClock, fmtDate, fmtDuration, fmtLongDate, fmtMoney, fmtPct, fmtTime, monthRange } from "@/lib/format";
 import { useAttendanceRange, useCategories, useNow, usePrefs, useRatePeriods } from "@/lib/queries";
+import { t, tx } from "@/lib/i18n";
 import { dayResultToTotals, emptyTotals, liveEstimate, otPay, otSeconds, rowTotals, summarize } from "@/lib/summary";
 
 const STATUS: Record<ClockStatus, { label: string; tone: "neutral" | "success" | "primary" | "warning" }> = {
-  loading: { label: "Loading…", tone: "neutral" },
-  not_started: { label: "Not checked in", tone: "neutral" },
-  working: { label: "Currently working", tone: "success" },
-  completed: { label: "Completed", tone: "primary" },
-  stale_open: { label: "Action needed", tone: "warning" },
+  loading: { label: tx("Loading…"), tone: "neutral" },
+  not_started: { label: tx("Not checked in"), tone: "neutral" },
+  working: { label: tx("Currently working"), tone: "success" },
+  completed: { label: tx("Shift completed"), tone: "primary" },
+  stale_open: { label: tx("Action needed"), tone: "warning" },
 };
 
 export default function DashboardPage() {
@@ -47,19 +48,24 @@ export default function DashboardPage() {
   const money = (c: number) => fmtMoney(c, currency);
 
   // Today: stored values once completed, live estimate while working
-  const live = working && clock.todayRow ? liveEstimate(clock.todayRow, ratesQ.data ?? [], now) : null;
-  const today = clock.todayRow?.check_out
-    ? rowTotals(clock.todayRow)
+  const live = working && clock.shift ? liveEstimate(clock.shift, ratesQ.data ?? [], now) : null;
+  const today = clock.shift?.check_out
+    ? rowTotals(clock.shift)
     : live
       ? dayResultToTotals(live)
       : emptyTotals();
-  const elapsed = working && clock.todayRow ? Math.max(0, (now.getTime() - new Date(clock.todayRow.check_in).getTime()) / 1000) : 0;
+  const elapsed = working && clock.shift ? Math.max(0, (now.getTime() - new Date(clock.shift.check_in).getTime()) / 1000) : 0;
 
   const monthRows = useMemo(() => monthQ.data ?? [], [monthQ.data]);
   const monthTotals = summarize(monthRows);
-  const monthWithLive = live ? monthTotals.totalPay + live.totalPay : monthTotals.totalPay;
-  const monthOtWithLive = otPay(monthTotals) + (live ? live.ot1Pay + live.ot2Pay : 0);
-  const workingDays = monthTotals.days + (working ? 1 : 0);
+  // A shift belongs to the month it started in (e.g. one from 30 Nov 22:00 counts for November)
+  const liveInMonth = live && clock.shift && clock.shift.work_date >= range.start && clock.shift.work_date <= range.end ? live : null;
+  const monthWithLive = monthTotals.totalPay + (liveInMonth?.totalPay ?? 0);
+  const monthOtWithLive = otPay(monthTotals) + (liveInMonth ? liveInMonth.ot1Pay + liveInMonth.ot2Pay : 0);
+  // The running shift adds a day unless its date already has a finished shift
+  const workingDays =
+    monthTotals.days + (liveInMonth && !monthRows.some((r) => r.check_out && r.work_date === clock.shift?.work_date) ? 1 : 0);
+  const overnight = working && clock.shift !== null && clock.shift.work_date !== clock.today;
 
   const chartData = useMemo(
     () =>
@@ -79,7 +85,7 @@ export default function DashboardPage() {
 
   const greeting = (() => {
     const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(now));
-    return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+    return h < 12 ? t("Good morning") : h < 17 ? t("Good afternoon") : t("Good evening");
   })();
 
   return (
@@ -94,28 +100,28 @@ export default function DashboardPage() {
           <Alert
             tone="warning"
             icon={<Settings className="h-5 w-5" />}
-            title="Set your hourly rates to start"
+            title={t("Set your hourly rates to start")}
             action={
               <Link href="/settings">
-                <Button size="sm">Open Settings</Button>
+                <Button size="sm">{t("Open Settings")}</Button>
               </Link>
             }
           >
-            Salary is calculated from your weekday and Saturday hourly rates. Add them once and every check-out is calculated automatically.
+            {t("Salary is calculated from your weekday and Saturday hourly rates. Add them once and every check-out is calculated automatically.")}
           </Alert>
         )}
         {clock.status === "stale_open" && clock.open && (
           <Alert
             tone="warning"
             icon={<AlertTriangle className="h-5 w-5" />}
-            title="Missing check-out"
+            title={t("Missing check-out")}
             action={
               <Link href={`/attendance?fix=${clock.open.id}`}>
-                <Button size="sm">Fix now</Button>
+                <Button size="sm">{t("Fix now")}</Button>
               </Link>
             }
           >
-            Your attendance on {fmtDate(clock.open.work_date)} (checked in {fmtTime(clock.open.check_in, tz, timeFormat)}) has no check-out time. Add it to calculate that day&apos;s salary and check in again.
+            {t("Your attendance on {date} (checked in {time}) is more than 24 hours old and has no check-out time. Enter the check-out time to calculate its salary and check in again.", { date: fmtDate(clock.open.work_date), time: fmtTime(clock.open.check_in, tz, timeFormat) })}
           </Alert>
         )}
 
@@ -124,43 +130,43 @@ export default function DashboardPage() {
           <div className="grid gap-0 lg:grid-cols-[1.1fr_1fr]">
             <div className="p-5 md:p-6">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Today</h2>
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{overnight && clock.shift ? t("Shift started {date}", { date: fmtDate(clock.shift.work_date) }) : clock.status === "completed" ? t("Last shift") : t("Today")}</h2>
                 <Badge tone={STATUS[clock.status].tone}>
                   {working && <span className="pulse-dot h-2 w-2 rounded-full bg-success-solid" aria-hidden />}
-                  {STATUS[clock.status].label}
+                  {t(STATUS[clock.status].label)}
                 </Badge>
               </div>
               <p className="tabular mt-3 text-4xl font-semibold tracking-tight md:text-5xl" aria-live="polite">
                 {working ? fmtClock(elapsed) : fmtDuration(today.totalSeconds || 0)}
               </p>
-              <p className="mt-1 text-sm text-muted">{working ? "Time worked so far" : "Total working time"}</p>
+              <p className="mt-1 text-sm text-muted">{working ? t("Time worked so far") : t("Shift working time")}</p>
               <dl className="mt-5 grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-subtle p-3">
-                  <dt className="text-xs text-muted">Check in</dt>
-                  <dd className="tabular mt-0.5 text-lg font-semibold">{fmtTime(clock.todayRow?.check_in, tz, timeFormat)}</dd>
+                  <dt className="text-xs text-muted">{t("Check-in")}</dt>
+                  <dd className="tabular mt-0.5 text-lg font-semibold">{fmtTime(clock.shift?.check_in, tz, timeFormat)}</dd>
                 </div>
                 <div className="rounded-xl bg-subtle p-3">
-                  <dt className="text-xs text-muted">Check out</dt>
-                  <dd className="tabular mt-0.5 text-lg font-semibold">{fmtTime(clock.todayRow?.check_out, tz, timeFormat)}</dd>
+                  <dt className="text-xs text-muted">{t("Check-out")}</dt>
+                  <dd className="tabular mt-0.5 text-lg font-semibold">{fmtTime(clock.shift?.check_out, tz, timeFormat)}</dd>
                 </div>
               </dl>
               <ClockButton clock={clock} className="mt-5" />
             </div>
             <div className="border-t border-border bg-subtle/40 p-5 md:p-6 lg:border-l lg:border-t-0">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                {working ? "Today's estimated salary" : "Today's salary"}
+                {working ? t("Estimated salary so far") : clock.status === "completed" ? t("Last shift's salary") : t("Today's salary")}
               </h2>
               <p className="tabular mt-3 text-3xl font-semibold tracking-tight md:text-4xl">{money(today.totalPay)}</p>
               <ul className="mt-5 space-y-2.5 text-sm">
-                <BreakRow label="Normal" hours={today.normalSeconds} amount={money(today.normalPay)} color={colors.series[0]} />
-                <BreakRow label="Overtime level 1" hours={today.ot1Seconds} amount={money(today.ot1Pay)} color={colors.series[1]} />
-                <BreakRow label="Overtime level 2" hours={today.ot2Seconds} amount={money(today.ot2Pay)} color={colors.series[2]} />
+                <BreakRow label={t("Normal")} hours={today.normalSeconds} amount={money(today.normalPay)} color={colors.series[0]} />
+                <BreakRow label={t("Overtime level 1")} hours={today.ot1Seconds} amount={money(today.ot1Pay)} color={colors.series[1]} />
+                <BreakRow label={t("Overtime level 2")} hours={today.ot2Seconds} amount={money(today.ot2Pay)} color={colors.series[2]} />
               </ul>
               <Link
-                href={`/daily-salary?date=${clock.today}`}
+                href={`/daily-salary?date=${clock.shift?.work_date ?? clock.today}`}
                 className="mt-5 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary-text hover:underline"
               >
-                View calculation details <ArrowRight className="h-4 w-4" aria-hidden />
+                {t("View calculation details")} <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
             </div>
           </div>
@@ -168,34 +174,34 @@ export default function DashboardPage() {
 
         {/* Key figures */}
         <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-          <StatCard label="Hours today" value={fmtDuration(today.totalSeconds)} icon={<Clock className="h-4 w-4" />} tone="primary"
-            sub={`Normal ${fmtDuration(today.normalSeconds)} · OT ${fmtDuration(otSeconds(today))}`} />
-          <StatCard label="Month salary" value={money(monthWithLive)} icon={<Wallet className="h-4 w-4" />} tone="success"
-            loading={monthQ.isLoading} sub={live ? "Includes today's running estimate" : "Completed days this month"} />
-          <StatCard label="Month overtime earnings" value={money(monthOtWithLive)} icon={<TrendingUp className="h-4 w-4" />} tone="warning"
-            loading={monthQ.isLoading} sub={`${fmtDuration(otSeconds(monthTotals))} overtime`} />
-          <StatCard label="Working days" value={workingDays} icon={<CalendarDays className="h-4 w-4" />} tone="neutral"
-            loading={monthQ.isLoading} sub={`${fmtDuration(monthTotals.totalSeconds)} worked this month`} />
+          <StatCard label={working || clock.status === "completed" ? t("Hours this shift") : t("Hours today")} value={fmtDuration(today.totalSeconds)} icon={<Clock className="h-4 w-4" />} tone="primary"
+            sub={`${t("Normal")} ${fmtDuration(today.normalSeconds)} · ${t("OT")} ${fmtDuration(otSeconds(today))}`} />
+          <StatCard label={t("Month salary")} value={money(monthWithLive)} icon={<Wallet className="h-4 w-4" />} tone="success"
+            loading={monthQ.isLoading} sub={liveInMonth ? t("Includes the running shift's estimate") : t("Completed days this month")} />
+          <StatCard label={t("Month overtime earnings")} value={money(monthOtWithLive)} icon={<TrendingUp className="h-4 w-4" />} tone="warning"
+            loading={monthQ.isLoading} sub={t("{time} overtime", { time: fmtDuration(otSeconds(monthTotals)) })} />
+          <StatCard label={t("Working days")} value={workingDays} icon={<CalendarDays className="h-4 w-4" />} tone="neutral"
+            loading={monthQ.isLoading} sub={t("{time} worked this month", { time: fmtDuration(monthTotals.totalSeconds) })} />
         </div>
 
         <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
           <ChartCard
-            title="Daily earnings this month"
-            description="Normal pay and overtime per completed day"
+            title={t("Daily earnings this month")}
+            description={t("Normal pay and overtime per completed day")}
             loading={monthQ.isLoading}
             empty={chartData.length === 0}
-            emptyText="No completed days this month yet."
+            emptyText={t("No completed days this month yet.")}
             legend={[
-              { label: "Normal", color: colors.series[0] },
-              { label: "OT level 1", color: colors.series[1] },
-              { label: "OT level 2", color: colors.series[2] },
+              { label: t("Normal"), color: colors.series[0] },
+              { label: t("OT level 1"), color: colors.series[1] },
+              { label: t("OT level 2"), color: colors.series[2] },
             ]}
             table={{
               columns: [
-                { key: "date", label: "Date" },
-                { key: "normal", label: "Normal", align: "right" },
-                { key: "ot", label: "Overtime", align: "right" },
-                { key: "total", label: "Total", align: "right" },
+                { key: "date", label: t("Date") },
+                { key: "normal", label: t("Normal"), align: "right" },
+                { key: "ot", label: t("Overtime"), align: "right" },
+                { key: "total", label: t("Total"), align: "right" },
               ],
               rows: chartData.map((d) => ({
                 date: fmtDate(d.date),
@@ -211,9 +217,9 @@ export default function DashboardPage() {
               xKey="date"
               colors={colors}
               series={[
-                { key: "normal", label: "Normal", color: 0 },
-                { key: "ot1", label: "OT level 1", color: 1 },
-                { key: "ot2", label: "OT level 2", color: 2 },
+                { key: "normal", label: t("Normal"), color: 0 },
+                { key: "ot1", label: t("OT level 1"), color: 1 },
+                { key: "ot2", label: t("OT level 2"), color: 2 },
               ]}
               format={(v) => money(Math.round(v * 100))}
               axisFormat={(v) => fmtMoney(v * 100, currency, { compact: true }).replace(currency, "").trim()}
@@ -223,13 +229,13 @@ export default function DashboardPage() {
 
           <Card>
             <CardHeader
-              title="Financial summary"
-              description="How this month's salary so far would be allocated"
+              title={t("Financial summary")}
+              description={t("How this month's salary so far would be allocated")}
               icon={<PieChart className="h-5 w-5" />}
             />
             <CardBody className="pt-3">
               {activeCats.length === 0 ? (
-                <p className="text-sm text-muted">No active allocation categories.</p>
+                <p className="text-sm text-muted">{t("No active allocation categories.")}</p>
               ) : (
                 <ul className="space-y-3">
                   {projection.lines.map((l) => {
@@ -252,7 +258,7 @@ export default function DashboardPage() {
                   })}
                   {projection.unallocated > 0 && (
                     <li className="flex justify-between border-t border-border pt-3 text-sm">
-                      <span className="text-muted">Unallocated</span>
+                      <span className="text-muted">{t("Unallocated")}</span>
                       <span className="tabular font-medium">{money(projection.unallocated)}</span>
                     </li>
                   )}
@@ -263,12 +269,12 @@ export default function DashboardPage() {
         </div>
 
         {/* Quick actions */}
-        <nav aria-label="Quick links" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <nav aria-label={t("Quick links")} className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
-            { href: "/attendance", label: "Attendance history", icon: CalendarCheck },
-            { href: "/daily-salary", label: "Daily salary details", icon: Receipt },
-            { href: "/monthly-salary", label: "Monthly salary", icon: CalendarRange },
-            { href: "/finance", label: "Financial summary", icon: Coins },
+            { href: "/attendance", label: t("Attendance history"), icon: CalendarCheck },
+            { href: "/daily-salary", label: t("Daily salary details"), icon: Receipt },
+            { href: "/monthly-salary", label: t("Monthly salary"), icon: CalendarRange },
+            { href: "/finance", label: t("Financial summary"), icon: Coins },
           ].map(({ href, label, icon: Icon }) => (
             <Link
               key={href}

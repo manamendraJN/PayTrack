@@ -19,6 +19,7 @@ import {
   YAxis,
 } from "recharts";
 import { Card, CardHeader, EmptyState, Skeleton, TableWrap, td, th } from "@/components/ui";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -84,7 +85,7 @@ export function ChartCard({
   action,
   loading,
   empty,
-  emptyText = "No data for this period yet.",
+  emptyText = t("No data for this period yet."),
   legend,
   table,
   children,
@@ -116,8 +117,8 @@ export function ChartCard({
               <button
                 type="button"
                 onClick={() => setView(view === "chart" ? "table" : "chart")}
-                aria-label={view === "chart" ? "Show as table" : "Show as chart"}
-                title={view === "chart" ? "Show as table" : "Show as chart"}
+                aria-label={view === "chart" ? t("Show as table") : t("Show as chart")}
+                title={view === "chart" ? t("Show as table") : t("Show as chart")}
                 className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-fg"
               >
                 {view === "chart" ? <Table2 className="h-4 w-4" /> : <BarChart3 className="h-4 w-4" />}
@@ -225,7 +226,7 @@ function Tip({
       </ul>
       {total && payload.length > 1 && (
         <p className="mt-1.5 flex justify-between gap-4 border-t border-border pt-1.5 font-semibold text-fg">
-          <span>Total</span>
+          <span>{t("Total")}</span>
           <span className="tabular">{format(sum)}</span>
         </p>
       )}

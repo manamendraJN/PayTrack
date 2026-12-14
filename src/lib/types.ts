@@ -8,6 +8,8 @@ export interface UserSettings {
   time_format: "12h" | "24h";
   working_days: number[];
   theme: "system" | "light" | "dark";
+  /** null = not chosen yet (the device's choice applies) */
+  language: "en" | "si" | null;
   created_at: string;
   updated_at: string;
 }
@@ -121,4 +123,7 @@ export interface AuditEntry {
   old_data: Record<string, unknown> | null;
   new_data: Record<string, unknown> | null;
   changed_at: string;
+  user_id: string;
+  /** Who made the change; differs from user_id when a super admin did it */
+  changed_by: string | null;
 }

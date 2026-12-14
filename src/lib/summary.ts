@@ -61,9 +61,14 @@ export function addTotals(a: Totals, b: Totals): Totals {
 
 export const isComplete = (a: Attendance) => a.check_out !== null && a.total_pay !== null;
 
-/** Sum of completed records (open shifts are excluded). */
+/**
+ * Sum of completed records (open shifts are excluded). A date can hold several
+ * shifts, so `days` counts distinct dates, not records.
+ */
 export function summarize(rows: Attendance[]): Totals {
-  return rows.filter(isComplete).reduce((acc, r) => addTotals(acc, rowTotals(r)), emptyTotals());
+  const done = rows.filter(isComplete);
+  const t = done.reduce((acc, r) => addTotals(acc, rowTotals(r)), emptyTotals());
+  return { ...t, days: new Set(done.map((r) => r.work_date)).size };
 }
 
 /** Live estimate for an open shift (check-in until `now`). */
@@ -86,25 +91,24 @@ export function dayResultToTotals(r: DayResult): Totals {
   };
 }
 
-/** Totals per "YYYY-MM" for completed records. */
-export function totalsByMonth(rows: Attendance[]): Map<string, Totals> {
-  const m = new Map<string, Totals>();
+function totalsBy(rows: Attendance[], keyOf: (date: string) => string): Map<string, Totals> {
+  const groups = new Map<string, Attendance[]>();
   for (const r of rows) {
-    if (!isComplete(r)) continue;
-    const key = r.work_date.slice(0, 7);
-    m.set(key, addTotals(m.get(key) ?? emptyTotals(), rowTotals(r)));
+    const key = keyOf(r.work_date);
+    groups.set(key, [...(groups.get(key) ?? []), r]);
   }
+  const m = new Map<string, Totals>();
+  for (const [key, g] of groups) if (g.some(isComplete)) m.set(key, summarize(g));
   return m;
 }
 
+/** Totals per "YYYY-MM" for completed records. */
+export function totalsByMonth(rows: Attendance[]): Map<string, Totals> {
+  return totalsBy(rows, (d) => d.slice(0, 7));
+}
+
 export function totalsByYear(rows: Attendance[]): Map<string, Totals> {
-  const m = new Map<string, Totals>();
-  for (const r of rows) {
-    if (!isComplete(r)) continue;
-    const key = r.work_date.slice(0, 4);
-    m.set(key, addTotals(m.get(key) ?? emptyTotals(), rowTotals(r)));
-  }
-  return m;
+  return totalsBy(rows, (d) => d.slice(0, 4));
 }
 
 // ---------------------------------------------------------------------------

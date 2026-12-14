@@ -25,26 +25,30 @@ import { addDays, fmtDate, fmtDow, fmtDuration, fmtMoney, fmtTime, monthRange, t
 import { must, useAction, useAttendanceRange, usePrefs } from "@/lib/queries";
 import { getSupabase } from "@/lib/supabase/client";
 import { summarize } from "@/lib/summary";
+import { t, tx } from "@/lib/i18n";
 import type { Attendance } from "@/lib/types";
 import { cents, cn } from "@/lib/utils";
 
-function statusOf(r: Attendance, today: string) {
-  if (!r.check_out) return r.work_date === today ? "working" : "incomplete";
+/** `workingId`: the open shift that is still running (it may have started on an earlier date). */
+const STATUS_LABEL = { working: tx("Working"), incomplete: tx("Incomplete"), completed: tx("Completed") } as const;
+
+function statusOf(r: Attendance, workingId: string | null) {
+  if (!r.check_out) return r.id === workingId ? "working" : "incomplete";
   return "completed";
 }
 
-function StatusBadge({ r, today }: { r: Attendance; today: string }) {
-  const s = statusOf(r, today);
+function StatusBadge({ r, workingId }: { r: Attendance; workingId: string | null }) {
+  const s = statusOf(r, workingId);
   return (
     <span className="inline-flex flex-wrap gap-1">
-      {s === "working" && <Badge tone="success">Working</Badge>}
+      {s === "working" && <Badge tone="success">{t("Working")}</Badge>}
       {s === "incomplete" && (
         <Badge tone="warning">
-          <AlertTriangle className="h-3 w-3" aria-hidden /> Incomplete
+          <AlertTriangle className="h-3 w-3" aria-hidden /> {t("Incomplete")}
         </Badge>
       )}
-      {s === "completed" && <Badge tone="primary">Completed</Badge>}
-      {r.is_manual && <Badge>Edited</Badge>}
+      {s === "completed" && <Badge tone="primary">{t("Completed")}</Badge>}
+      {r.is_manual && <Badge>{t("Edited")}</Badge>}
     </span>
   );
 }
@@ -56,10 +60,11 @@ export default function AttendancePage() {
   const [view, setView] = useState<"list" | "calendar">("list");
   const range = monthRange(month);
   const q = useAttendanceRange(range.start, range.end);
-  const rows = useMemo(() => [...(q.data ?? [])].sort((a, b) => b.work_date.localeCompare(a.work_date)), [q.data]);
+  const rows = useMemo(() => [...(q.data ?? [])].sort((a, b) => b.check_in.localeCompare(a.check_in)), [q.data]);
   const totals = summarize(rows);
-  const incomplete = rows.filter((r) => statusOf(r, today) === "incomplete").length;
   const clock = useClock();
+  const workingId = clock.status === "working" ? (clock.open?.id ?? null) : null;
+  const incomplete = rows.filter((r) => statusOf(r, workingId) === "incomplete").length;
   const confirm = useConfirm();
 
   const [form, setForm] = useState<{ open: boolean; record?: Attendance | null; date?: string }>({ open: false });
@@ -84,13 +89,13 @@ export default function AttendancePage() {
 
   const del = useAction(
     async (id: string) => must(getSupabase().from("attendance").delete().eq("id", id)),
-    { tables: ["attendance"], success: "Attendance deleted" },
+    { tables: ["attendance"], success: t("Attendance deleted") },
   );
   const onDelete = async (r: Attendance) => {
     const ok = await confirm({
-      title: "Delete this attendance record?",
-      description: `${fmtDate(r.work_date)} will be removed from your salary. The deletion is kept in the audit history.`,
-      confirmText: "Delete",
+      title: t("Delete this attendance record?"),
+      description: t("The shift on {date} will be removed from your salary. The deletion is kept in the audit history.", { date: fmtDate(r.work_date) }),
+      confirmText: t("Delete"),
       tone: "danger",
     });
     if (ok) del.mutate(r.id);
@@ -101,11 +106,11 @@ export default function AttendancePage() {
   return (
     <>
       <PageHeader
-        title="Attendance"
-        description="Check in and out, and keep your attendance history accurate."
+        title={t("Attendance")}
+        description={t("Check in and out, and keep your attendance history accurate.")}
         actions={
           <Button onClick={() => setForm({ open: true, record: null })}>
-            <Plus className="h-4 w-4" aria-hidden /> Add manually
+            <Plus className="h-4 w-4" aria-hidden /> {t("Add manually")}
           </Button>
         }
       />
@@ -114,15 +119,15 @@ export default function AttendancePage() {
         <Card>
           <CardBody className="grid items-center gap-4 md:grid-cols-[1fr_minmax(0,320px)]">
             <div>
-              <p className="text-sm text-muted">Today · {fmtDate(today)}</p>
+              <p className="text-sm text-muted">{t("Today")} · {fmtDate(today)}</p>
               <p className="mt-1 text-lg font-semibold">
                 {clock.status === "working"
-                  ? `Working since ${fmtTime(clock.todayRow?.check_in, tz, timeFormat)}`
+                  ? t("Working since {time}", { time: `${clock.shift && clock.shift.work_date !== today ? `${fmtDate(clock.shift.work_date)}, ` : ""}${fmtTime(clock.shift?.check_in, tz, timeFormat)}` })
                   : clock.status === "completed"
-                    ? `Completed · ${fmtTime(clock.todayRow?.check_in, tz, timeFormat)} – ${fmtTime(clock.todayRow?.check_out, tz, timeFormat)}`
+                    ? `${t("Last shift")} · ${fmtTime(clock.shift?.check_in, tz, timeFormat)} – ${fmtTime(clock.shift?.check_out, tz, timeFormat)}`
                     : clock.status === "stale_open"
-                      ? "Complete your previous attendance first"
-                      : "Not checked in yet"}
+                      ? t("Your last check-in is over 24 hours old. Enter its check-out time first")
+                      : t("Not checked in yet")}
               </p>
             </div>
             <ClockButton clock={clock} className="h-14 text-base" />
@@ -132,22 +137,22 @@ export default function AttendancePage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <MonthPicker value={month} onChange={setMonth} max={today.slice(0, 7)} />
           <Segmented
-            label="View"
+            label={t("View")}
             value={view}
             onChange={setView}
             options={[
-              { value: "list", label: <span className="flex items-center gap-1.5"><List className="h-4 w-4" aria-hidden />List</span> },
-              { value: "calendar", label: <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4" aria-hidden />Calendar</span> },
+              { value: "list", label: <span className="flex items-center gap-1.5"><List className="h-4 w-4" aria-hidden />{t("List")}</span> },
+              { value: "calendar", label: <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4" aria-hidden />{t("Calendar")}</span> },
             ]}
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <StatCard label="Working days" value={totals.days} loading={q.isLoading} />
-          <StatCard label="Hours worked" value={fmtDuration(totals.totalSeconds)} loading={q.isLoading} />
-          <StatCard label="Overtime" value={fmtDuration(totals.ot1Seconds + totals.ot2Seconds)} loading={q.isLoading} />
+          <StatCard label={t("Working days")} value={totals.days} loading={q.isLoading} />
+          <StatCard label={t("Hours worked")} value={fmtDuration(totals.totalSeconds)} loading={q.isLoading} />
+          <StatCard label={t("Overtime")} value={fmtDuration(totals.ot1Seconds + totals.ot2Seconds)} loading={q.isLoading} />
           <StatCard
-            label="Incomplete records"
+            label={t("Incomplete records")}
             value={incomplete}
             tone={incomplete ? "warning" : "neutral"}
             icon={incomplete ? <AlertTriangle className="h-4 w-4" /> : undefined}
@@ -160,7 +165,14 @@ export default function AttendancePage() {
             month={month}
             rows={rows}
             today={today}
-            onPick={(date, record) => (record ? setForm({ open: true, record }) : setForm({ open: true, record: null, date }))}
+            workingId={workingId}
+            onPick={(date, shifts) =>
+              shifts.length === 1
+                ? setForm({ open: true, record: shifts[0] })
+                : shifts.length === 0
+                  ? setForm({ open: true, record: null, date })
+                  : setView("list") // several shifts: pick one in the list
+            }
           />
         ) : (
           <Card>
@@ -173,15 +185,15 @@ export default function AttendancePage() {
             ) : rows.length === 0 ? (
               <EmptyState
                 icon={<CalendarDays className="h-5 w-5" />}
-                title="No attendance this month"
-                description="Records appear here when you check in, or you can add a missed day manually."
+                title={t("No attendance this month")}
+                description={t("Records appear here when you check in, or you can add a missed shift manually.")}
               />
             ) : (
               <>
                 {/* Mobile: cards */}
                 <ul className="divide-y divide-border md:hidden">
                   {rows.map((r) => {
-                    const s = statusOf(r, today);
+                    const s = statusOf(r, workingId);
                     return (
                       <li key={r.id} className={cn("p-4", s === "incomplete" && "bg-warning-soft/60")}>
                         <div className="flex items-start justify-between gap-3">
@@ -192,13 +204,13 @@ export default function AttendancePage() {
                             <p className="tabular mt-0.5 text-sm text-muted">
                               {r.check_out
                                 ? `${fmtTime(r.check_in, tz, timeFormat)} – ${fmtTime(r.check_out, tz, timeFormat)} · ${fmtDuration(r.total_seconds)}`
-                                : `Checked in ${fmtTime(r.check_in, tz, timeFormat)} · no check-out yet`}
+                                : t("Checked in {time} · no check-out yet", { time: fmtTime(r.check_in, tz, timeFormat) })}
                             </p>
                           </div>
                           <p className="tabular font-semibold">{money(r.total_pay)}</p>
                         </div>
                         <div className="mt-2 flex items-center justify-between gap-2">
-                          <StatusBadge r={r} today={today} />
+                          <StatusBadge r={r} workingId={workingId} />
                           <RowActions r={r} onEdit={() => setForm({ open: true, record: r })} onAudit={() => setAudit(r)} onDelete={() => onDelete(r)} />
                         </div>
                       </li>
@@ -210,22 +222,22 @@ export default function AttendancePage() {
                   <TableWrap>
                     <thead>
                       <tr>
-                        <th className={th}>Date</th>
-                        <th className={th}>Day</th>
-                        <th className={th}>Check in</th>
-                        <th className={th}>Check out</th>
-                        <th className={cn(th, "text-right")}>Hours</th>
-                        <th className={cn(th, "text-right")}>Overtime</th>
-                        <th className={th}>Status</th>
-                        <th className={cn(th, "text-right")}>Salary</th>
+                        <th className={th}>{t("Date")}</th>
+                        <th className={th}>{t("Day")}</th>
+                        <th className={th}>{t("Check-in")}</th>
+                        <th className={th}>{t("Check-out")}</th>
+                        <th className={cn(th, "text-right")}>{t("Hours")}</th>
+                        <th className={cn(th, "text-right")}>{t("Overtime")}</th>
+                        <th className={th}>{t("Status")}</th>
+                        <th className={cn(th, "text-right")}>{t("Salary")}</th>
                         <th className={cn(th, "text-right")}>
-                          <span className="sr-only">Actions</span>
+                          <span className="sr-only">{t("Actions")}</span>
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {rows.map((r) => {
-                        const s = statusOf(r, today);
+                        const s = statusOf(r, workingId);
                         return (
                           <tr key={r.id} className={cn("hover:bg-subtle/50", s === "incomplete" && "bg-warning-soft/60")}>
                             <td className={td}>{fmtDate(r.work_date)}</td>
@@ -237,7 +249,7 @@ export default function AttendancePage() {
                               {r.check_out ? fmtDuration((r.ot1_seconds ?? 0) + (r.ot2_seconds ?? 0)) : "—"}
                             </td>
                             <td className={td}>
-                              <StatusBadge r={r} today={today} />
+                              <StatusBadge r={r} workingId={workingId} />
                             </td>
                             <td className={cn(td, num, "font-medium")}>{money(r.total_pay)}</td>
                             <td className={cn(td, "text-right")}>
@@ -249,7 +261,7 @@ export default function AttendancePage() {
                     </tbody>
                     <tfoot>
                       <tr className="font-semibold">
-                        <td className={td} colSpan={4}>Month total</td>
+                        <td className={td} colSpan={4}>{t("Month total")}</td>
                         <td className={cn(td, num)}>{fmtDuration(totals.totalSeconds)}</td>
                         <td className={cn(td, num)}>{fmtDuration(totals.ot1Seconds + totals.ot2Seconds)}</td>
                         <td className={td} />
@@ -280,13 +292,13 @@ function RowActions({ r, onEdit, onAudit, onDelete }: { r: Attendance; onEdit: (
   const btn = "grid h-10 w-10 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-fg";
   return (
     <span className="inline-flex items-center gap-0.5">
-      <button type="button" className={btn} onClick={onEdit} aria-label={`Edit ${r.work_date}`} title="Edit">
+      <button type="button" className={btn} onClick={onEdit} aria-label={`${t("Edit")} ${r.work_date}`} title={t("Edit")}>
         <Pencil className="h-4 w-4" />
       </button>
-      <button type="button" className={btn} onClick={onAudit} aria-label={`History of ${r.work_date}`} title="Change history">
+      <button type="button" className={btn} onClick={onAudit} aria-label={`${t("Change history")} ${r.work_date}`} title={t("Change history")}>
         <History className="h-4 w-4" />
       </button>
-      <button type="button" className={cn(btn, "hover:text-danger")} onClick={onDelete} aria-label={`Delete ${r.work_date}`} title="Delete">
+      <button type="button" className={cn(btn, "hover:text-danger")} onClick={onDelete} aria-label={`${t("Delete")} ${r.work_date}`} title={t("Delete")}>
         <Trash2 className="h-4 w-4" />
       </button>
     </span>
@@ -297,16 +309,21 @@ function CalendarView({
   month,
   rows,
   today,
+  workingId,
   onPick,
 }: {
   month: string;
   rows: Attendance[];
   today: string;
-  onPick: (date: string, record?: Attendance) => void;
+  workingId: string | null;
+  onPick: (date: string, shifts: Attendance[]) => void;
 }) {
   const { currency } = usePrefs();
   const { start, days } = monthRange(month);
-  const byDate = new Map(rows.map((r) => [r.work_date, r]));
+  // A date can hold several shifts
+  const byDate = new Map<string, Attendance[]>();
+  for (const r of rows) byDate.set(r.work_date, [...(byDate.get(r.work_date) ?? []), r]);
+  const RANK = { incomplete: 3, working: 2, completed: 1 } as const;
   const firstDow = new Date(`${start}T00:00:00Z`).getUTCDay(); // weeks start on Sunday (Sunday = 0)
   const cells: (string | null)[] = [...Array(firstDow).fill(null), ...Array.from({ length: days }, (_, i) => addDays(start, i))];
   while (cells.length % 7) cells.push(null);
@@ -314,7 +331,7 @@ function CalendarView({
   return (
     <Card className="p-3 md:p-5">
       <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-muted md:gap-2">
-        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+        {["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"].map(fmtDow).map((d) => (
           <div key={d} className="py-1">
             {d}
           </div>
@@ -323,16 +340,21 @@ function CalendarView({
       <div className="mt-1 grid grid-cols-7 gap-1 md:gap-2">
         {cells.map((d, i) => {
           if (!d) return <div key={i} />;
-          const r = byDate.get(d);
-          const s = r ? statusOf(r, today) : null;
+          const shifts = byDate.get(d) ?? [];
+          const r = shifts.length > 0;
+          // The most urgent status of the day's shifts
+          const s = shifts.map((x) => statusOf(x, workingId)).sort((a, b) => RANK[b] - RANK[a])[0] ?? null;
+          const secs = shifts.reduce((n, x) => n + (x.total_seconds ?? 0), 0);
+          const pay = shifts.reduce((n, x) => n + cents(x.total_pay), 0);
+          const hasPay = shifts.some((x) => x.total_pay !== null);
           const future = d > today;
           return (
             <button
               key={d}
               type="button"
               disabled={future && !r}
-              onClick={() => onPick(d, r)}
-              aria-label={`${fmtDate(d)}${r ? `, ${s}, ${fmtDuration(r.total_seconds)}` : ", no record"}`}
+              onClick={() => onPick(d, shifts)}
+              aria-label={`${fmtDate(d)}${r ? `, ${shifts.length > 1 ? `${t("{n} shifts", { n: shifts.length })}, ` : ""}${t(STATUS_LABEL[s!])}, ${fmtDuration(secs)}` : `, ${t("no record")}`}`}
               className={cn(
                 "flex aspect-square flex-col items-start justify-between rounded-lg border p-1.5 text-left transition-colors md:aspect-[4/3] md:rounded-xl md:p-2",
                 "disabled:cursor-default disabled:opacity-40",
@@ -347,11 +369,12 @@ function CalendarView({
               {r && (
                 <span className="w-full">
                   <span className="tabular block text-[10px] leading-tight md:text-xs">
-                    {s === "incomplete" ? "!" : fmtDuration(r.total_seconds ?? 0)}
+                    {s === "incomplete" ? "!" : fmtDuration(secs)}
+                    {shifts.length > 1 && <span className="text-muted"> ×{shifts.length}</span>}
                   </span>
-                  {r.total_pay !== null && (
+                  {hasPay && (
                     <span className="tabular hidden text-[11px] text-muted lg:block">
-                      {fmtMoney(cents(r.total_pay), currency, { compact: true })}
+                      {fmtMoney(pay, currency, { compact: true })}
                     </span>
                   )}
                 </span>
@@ -361,10 +384,10 @@ function CalendarView({
         })}
       </div>
       <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-        <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-primary/30 bg-primary-soft" />Completed</li>
-        <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-success/40 bg-success-soft" />Working</li>
-        <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-warning/50 bg-warning-soft" />Incomplete</li>
-        <li>Tap a day to add or edit</li>
+        <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-primary/30 bg-primary-soft" />{t("Completed")}</li>
+        <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-success/40 bg-success-soft" />{t("Working")}</li>
+        <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-warning/50 bg-warning-soft" />{t("Incomplete")}</li>
+        <li>{t("Tap a day to add or edit · ×2 = two shifts")}</li>
       </ul>
     </Card>
   );

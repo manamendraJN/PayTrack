@@ -4,6 +4,7 @@
  * are identical everywhere.
  */
 import { allocate } from "../calc";
+import { inEnglish, tx } from "../i18n";
 import { DEFAULT_CURRENCY, DEFAULT_TZ, fmtDate, fmtDow, fmtMonth, fmtTime, hours, monthRange, monthsBetween } from "../format";
 import { categoryStats, emptyTotals, otPay, otSeconds, summarize, totalsByMonth, type Totals } from "../summary";
 import type { Attendance, Category, MonthClosing, Transaction, UserSettings } from "../types";
@@ -51,17 +52,17 @@ export type ReportType =
   | "history";
 
 export const REPORT_TYPES: { value: ReportType; label: string; group: "Salary" | "Financial" | "All"; description: string }[] = [
-  { value: "complete", label: "Complete monthly report", group: "All", description: "Salary, attendance, overtime, allocations, transactions and balances" },
-  { value: "salary", label: "Monthly salary report", group: "Salary", description: "Totals and the daily salary breakdown" },
-  { value: "daily", label: "Daily salary breakdown", group: "Salary", description: "Every day's hours, rates and pay" },
-  { value: "normal", label: "Normal salary report", group: "Salary", description: "Normal hours and normal pay per day" },
-  { value: "overtime", label: "Overtime earnings report", group: "Salary", description: "Overtime level 1 and 2 hours and earnings" },
-  { value: "attendance", label: "Attendance & working hours", group: "Salary", description: "Check-in/out times and hours worked" },
-  { value: "financial", label: "Monthly financial summary", group: "Financial", description: "Allocations, actual movements and balances" },
-  { value: "allocation", label: "Category allocation report", group: "Financial", description: "Planned allocation by category (filterable)" },
-  { value: "savings", label: "Monthly savings report", group: "Financial", description: "Category balances and saved vs planned" },
-  { value: "transactions", label: "Deposits & withdrawals", group: "Financial", description: "Actual financial transactions" },
-  { value: "history", label: "Historical records", group: "All", description: "Month-by-month salary and allocation history" },
+  { value: "complete", label: tx("Complete monthly report"), group: "All", description: tx("Salary, attendance, overtime, allocations, transactions and balances") },
+  { value: "salary", label: tx("Monthly salary report"), group: "Salary", description: tx("Totals and the daily salary breakdown") },
+  { value: "daily", label: tx("Daily salary breakdown"), group: "Salary", description: tx("Every day's hours, rates and pay") },
+  { value: "normal", label: tx("Normal salary report"), group: "Salary", description: tx("Normal hours and normal pay per day") },
+  { value: "overtime", label: tx("Overtime earnings report"), group: "Salary", description: tx("Overtime level 1 and 2 hours and earnings") },
+  { value: "attendance", label: tx("Attendance & working hours"), group: "Salary", description: tx("Check-in/out times and hours worked") },
+  { value: "financial", label: tx("Monthly financial summary"), group: "Financial", description: tx("Allocations, actual movements and balances") },
+  { value: "allocation", label: tx("Category allocation report"), group: "Financial", description: tx("Planned allocation by category (filterable)") },
+  { value: "savings", label: tx("Monthly savings report"), group: "Financial", description: tx("Category balances and saved vs planned") },
+  { value: "transactions", label: tx("Deposits & withdrawals"), group: "Financial", description: tx("Actual financial transactions") },
+  { value: "history", label: tx("Historical records"), group: "All", description: tx("Month-by-month salary and allocation history") },
 ];
 
 export interface ReportInput {
@@ -108,7 +109,12 @@ function kv(title: string, rows: [string, Cell, ColType][], note?: string): Sect
   };
 }
 
+/** Report content is always English: the PDF font can't draw Sinhala. */
 export function buildReport(input: ReportInput): Report {
+  return inEnglish(() => build(input));
+}
+
+function build(input: ReportInput): Report {
   const { type, month, categoryId, attendance, categories, closings, transactions, settings } = input;
   const tz = settings?.timezone ?? DEFAULT_TZ;
   const tf = settings?.time_format ?? "24h";

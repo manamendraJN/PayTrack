@@ -9,7 +9,8 @@ Personal attendance, salary, overtime and savings management. It's one responsiv
 - **Allocation**: your salary is split into categories by percentage, and the total can't go over 100%. Each month's allocation is saved automatically after the month ends, so history keeps the percentages that applied at the time.
 - **Savings tracker**: deposits, withdrawals, adjustments and transfers. Shows planned against actual amounts, category balances and growth over time.
 - **Analytics**: interactive charts for salary, attendance, overtime and finances, with month and year filters, month comparison and category filters. Every chart also has a table view.
-- **Reports**: 11 report types, exported as PDF, Excel (.xlsx) or CSV.
+- **Reports**: 11 report types, exported as PDF, Excel (.xlsx) or CSV. Exported files are always in English, because the PDF font can't show Sinhala.
+- **English and Sinhala (සිංහල)**: switch the language on the sign-in page or in **Settings → General → Language**. The choice is saved to your account, so it follows you to every device.
 - **Security**: Supabase Auth, Row-Level Security on every table, validation inside the database, and an append-only audit log.
 - **Backups**: a free nightly encrypted backup through GitHub Actions, plus one-click download and restore from inside the app.
 
@@ -23,6 +24,9 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Supabase 
 2. Open **SQL Editor**, paste in the contents of [`supabase/migrations/20261203000000_paytrack_schema.sql`](supabase/migrations/20261203000000_paytrack_schema.sql) and click **Run**. If you use the Supabase CLI instead, run `supabase link` and then `supabase db push`.
    - If your database was created with the first version of that file (Sunday rates, LKR), also run [`supabase/migrations/20261203010000_israel_saturday_only.sql`](supabase/migrations/20261203010000_israel_saturday_only.sql) once. It's safe to run on any version.
    - Then run [`supabase/migrations/20261204000000_super_admin.sql`](supabase/migrations/20261204000000_super_admin.sql) to add the super admin features.
+   - Then run [`supabase/migrations/20261214000000_multiple_shifts_per_day.sql`](supabase/migrations/20261214000000_multiple_shifts_per_day.sql). It lets shifts run past midnight and lets a new shift start any time after the previous one has finished, including on the same date.
+   - Then run [`supabase/migrations/20261214010000_super_admin_open_account.sql`](supabase/migrations/20261214010000_super_admin_open_account.sql). It lets the super admin open any account and work with its data.
+   - Then run [`supabase/migrations/20261214020000_language.sql`](supabase/migrations/20261214020000_language.sql). It saves each person's language choice (English or Sinhala) to their account.
 3. Create your login: go to **Authentication → Users → Add user**, enter your email and a strong password, and tick **Auto Confirm User**.
 4. Turn off public sign-ups: go to **Authentication → Sign In / Providers** and switch off **Allow new users to sign up**. After that, only accounts you create can sign in.
 5. Make your account the super admin (see below).
@@ -50,6 +54,7 @@ On your phone, open the site and choose **Add to Home Screen**. It then opens li
 The super admin manages every account and all backups from **Administration** in the menu. Nobody else can see that this area exists: the menu item isn't shown to them, and the admin page and admin endpoints answer with an ordinary "Page not found".
 
 What the super admin can do:
+- **Open any account:** click **Open account** next to a user. Every page (dashboard, attendance, salary, savings, finance, settings) then shows that person's data, and you can check them in or out, add, edit and delete anything, just as they can. An orange banner shows whose account is open; click **Exit** to go back to your own. Opening only affects that browser tab. Each change appears in the record's history as made by you, and each opening is recorded in the activity log.
 - **Accounts:** add accounts (with a generated temporary password), rename, set a new password, block or unblock, make or remove super admins, delete all of an account's data, or delete the account.
 - **Backups:** download a backup of one account or of all accounts, and restore a backup into any empty account.
 - **Activity log:** every admin action is recorded, and only super admins can read it.

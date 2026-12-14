@@ -4,6 +4,8 @@
  * the user's configured timezone (default Asia/Jerusalem).
  */
 
+import { dateLocale, getLang } from "./i18n";
+
 export const DEFAULT_TZ = "Asia/Jerusalem";
 export const DEFAULT_CURRENCY = "ILS";
 
@@ -115,30 +117,35 @@ export function monthsBetween(from: string, to: string) {
   return out;
 }
 
-const dateFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" });
-const dowFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
-const dowLongFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long" });
-const monthFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
-const monthShortFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "short", year: "2-digit" });
-const longDateFmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC",
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
+// Calendar-date formatters in the current UI language (cached per language)
+const fmtCache = new Map<string, Intl.DateTimeFormat>();
+function calFmt(name: string, opts: Intl.DateTimeFormatOptions) {
+  const key = `${dateLocale()}|${name}`;
+  let f = fmtCache.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(dateLocale(), { timeZone: "UTC", ...opts });
+    fmtCache.set(key, f);
+  }
+  return f;
+}
+const dateFmt = () => calFmt("date", { day: "2-digit", month: "short", year: "numeric" });
+const dowFmt = () => calFmt("dow", { weekday: "short" });
+const dowLongFmt = () => calFmt("dowLong", { weekday: "long" });
+const monthFmt = () => calFmt("month", { month: "long", year: "numeric" });
+const monthShortFmt = () => calFmt("monthShort", { month: "short", year: "2-digit" });
+const longDateFmt = () => calFmt("long", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 const asUtc = (date: string) => {
   const [y, m, d = 1] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
 };
 
-export const fmtDate = (date: string) => dateFmt.format(asUtc(date));
-export const fmtLongDate = (date: string) => longDateFmt.format(asUtc(date));
-export const fmtDow = (date: string) => dowFmt.format(asUtc(date));
-export const fmtDowLong = (date: string) => dowLongFmt.format(asUtc(date));
-export const fmtMonth = (month: string) => monthFmt.format(asUtc(month));
-export const fmtMonthShort = (month: string) => monthShortFmt.format(asUtc(month));
+export const fmtDate = (date: string) => dateFmt().format(asUtc(date));
+export const fmtLongDate = (date: string) => longDateFmt().format(asUtc(date));
+export const fmtDow = (date: string) => dowFmt().format(asUtc(date));
+export const fmtDowLong = (date: string) => dowLongFmt().format(asUtc(date));
+export const fmtMonth = (month: string) => monthFmt().format(asUtc(month));
+export const fmtMonthShort = (month: string) => monthShortFmt().format(asUtc(month));
 
 export function fmtTime(instant: string | null | undefined, tz: string, format: "12h" | "24h" = "12h") {
   if (!instant) return "—";
@@ -151,7 +158,7 @@ export function fmtTime(instant: string | null | undefined, tz: string, format: 
 }
 
 export function fmtDateTime(instant: string, tz: string, format: "12h" | "24h" = "12h") {
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(dateLocale(), {
     timeZone: tz,
     day: "2-digit",
     month: "short",
@@ -162,14 +169,17 @@ export function fmtDateTime(instant: string, tz: string, format: "12h" | "24h" =
   }).format(new Date(instant));
 }
 
-/** 30600 -> "8h 30m" */
+/** 30600 -> "8h 30m" (Sinhala: "පැ.8 මි.30") */
 export function fmtDuration(seconds: number | null | undefined) {
   if (seconds === null || seconds === undefined) return "—";
   const s = Math.max(0, Math.round(seconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (h === 0) return `${m}m`;
-  return m === 0 ? `${h}h` : `${h}h ${pad(m)}m`;
+  const sinhala = getLang() === "si";
+  const H = (n: number) => (sinhala ? `පැ.${n}` : `${n}h`);
+  const M = (n: number | string) => (sinhala ? `මි.${n}` : `${n}m`);
+  if (h === 0) return M(m);
+  return m === 0 ? H(h) : `${H(h)} ${M(pad(m))}`;
 }
 
 /** 30600 -> "8:30" */

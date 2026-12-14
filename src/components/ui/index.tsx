@@ -13,6 +13,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { addMonths, fmtMonth } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -441,14 +442,14 @@ export function MonthPicker({
     <div className={cn("inline-flex items-center gap-1 rounded-xl border border-border bg-surface p-1", className)}>
       <button
         type="button"
-        aria-label="Previous month"
+        aria-label={t("Previous month")}
         onClick={() => onChange(addMonths(value, -1))}
         className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-fg"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
       <label className="relative">
-        <span className="sr-only">Select month</span>
+        <span className="sr-only">{t("Select month")}</span>
         <span className="pointer-events-none block min-w-32 px-2 text-center text-sm font-medium">{fmtMonth(value)}</span>
         <input
           type="month"
@@ -460,7 +461,7 @@ export function MonthPicker({
       </label>
       <button
         type="button"
-        aria-label="Next month"
+        aria-label={t("Next month")}
         disabled={atMax}
         onClick={() => onChange(addMonths(value, 1))}
         className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
@@ -529,7 +530,7 @@ export function Dialog({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t("Close")}
               className="-mr-2 grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-fg"
             >
               <X className="h-5 w-5" />

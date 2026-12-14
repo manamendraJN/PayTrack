@@ -28,6 +28,7 @@ import { must, useAction, useAttendanceRange, useCategories, useClosings, usePre
 import { getSupabase } from "@/lib/supabase/client";
 import { summarize } from "@/lib/summary";
 import type { Category } from "@/lib/types";
+import { t } from "@/lib/i18n";
 import { cents, cn } from "@/lib/utils";
 
 export default function FinancePage() {
@@ -84,91 +85,91 @@ export default function FinancePage() {
 
   const finalize = useAction(
     async (replace: boolean) => must(getSupabase().rpc("finalize_month", { p_month: start, p_replace: replace })),
-    { tables: ["month_closings"], success: "Salary allocation saved for the month" },
+    { tables: ["month_closings"], success: t("Salary allocation saved for the month") },
   );
 
   const onFinalize = async () => {
     const ok = await confirm({
-      title: closing ? `Re-allocate ${fmtMonth(month)}?` : `Save allocation for ${fmtMonth(month)}?`,
+      title: closing ? t("Re-allocate {month}?", { month: fmtMonth(month) }) : t("Save allocation for {month}?", { month: fmtMonth(month) }),
       description: closing
-        ? "The saved allocation will be replaced using the current salary and your current category percentages."
-        : `${money(salary)} will be allocated using your current percentages and saved for this month. Past months are allocated automatically after they end.`,
-      confirmText: closing ? "Re-allocate" : "Save allocation",
+        ? t("The saved allocation will be replaced using the current salary and your current category percentages.")
+        : t("{amount} will be allocated using your current percentages and saved for this month. Past months are allocated automatically after they end.", { amount: money(salary) }),
+      confirmText: closing ? t("Re-allocate") : t("Save allocation"),
     });
     if (ok) finalize.mutate(Boolean(closing));
   };
 
   const donutData = [
     ...lines.filter((l) => l.amount > 0).map((l) => ({ name: l.name, value: l.amount / 100, color: l.color })),
-    ...(unallocated > 0 ? [{ name: "Unallocated", value: unallocated / 100, color: colors.grid }] : []),
+    ...(unallocated > 0 ? [{ name: t("Unallocated"), value: unallocated / 100, color: colors.grid }] : []),
   ];
 
   return (
     <>
       <PageHeader
-        title="Financial Management"
-        description="Split each month's salary into your financial categories."
+        title={t("Financial Management")}
+        description={t("Split each month's salary into your financial categories.")}
         actions={<MonthPicker value={month} onChange={setMonth} max={current} />}
       />
 
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-          <StatCard className="col-span-2 lg:col-span-1" label="Monthly salary" value={money(total)} tone="success" loading={att.isLoading} />
-          <StatCard label="Allocated" value={money(allocated)} sub={fmtPct(allocatedPct)} loading={att.isLoading} />
-          <StatCard label="Unallocated balance" value={money(unallocated)} sub={fmtPct(Math.max(0, 100 - allocatedPct))} loading={att.isLoading} />
+          <StatCard className="col-span-2 lg:col-span-1" label={t("Monthly salary")} value={money(total)} tone="success" loading={att.isLoading} />
+          <StatCard label={t("Allocated")} value={money(allocated)} sub={fmtPct(allocatedPct)} loading={att.isLoading} />
+          <StatCard label={t("Unallocated balance")} value={money(unallocated)} sub={fmtPct(Math.max(0, 100 - allocatedPct))} loading={att.isLoading} />
           <StatCard
-            label="Status"
-            value={closing ? "Saved" : month === current ? "In progress" : "Not saved"}
+            label={t("Status")}
+            value={closing ? t("Saved") : month === current ? t("In progress") : t("Not saved")}
             icon={closing ? <Lock className="h-4 w-4" /> : undefined}
             tone={closing ? "primary" : "neutral"}
-            sub={closing ? `${closing.auto_finalized ? "Auto-saved" : "Saved"} ${fmtDateTime(closing.finalized_at, tz, timeFormat)}` : "Projection from current settings"}
+            sub={closing ? `${closing.auto_finalized ? t("Auto-saved") : t("Saved")} ${fmtDateTime(closing.finalized_at, tz, timeFormat)}` : t("Projection from current settings")}
           />
         </div>
 
         {closing && cents(closing.total_salary) !== salary && (
-          <Alert tone="warning" icon={<RefreshCcw className="h-5 w-5" />} title="Salary changed since this allocation was saved"
-            action={<Button size="sm" onClick={onFinalize} loading={finalize.isPending}>Re-allocate</Button>}>
+          <Alert tone="warning" icon={<RefreshCcw className="h-5 w-5" />} title={t("Salary changed since this allocation was saved")}
+            action={<Button size="sm" onClick={onFinalize} loading={finalize.isPending}>{t("Re-allocate")}</Button>}>
             Saved on {money(cents(closing.total_salary))}; attendance now totals {money(salary)}.
           </Alert>
         )}
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
           <ChartCard
-            title="Income allocation"
-            description={closing ? "Saved percentages for this month" : "Projected with current percentages"}
+            title={t("Income allocation")}
+            description={closing ? t("Saved percentages for this month") : t("Projected with current percentages")}
             empty={total === 0}
-            emptyText="No salary recorded for this month."
+            emptyText={t("No salary recorded for this month.")}
             loading={att.isLoading || cats.isLoading}
             legend={donutData.map((d) => ({ label: d.name, color: d.color }))}
             height={260}
           >
-            <Donut data={donutData} colors={colors} format={(v) => money(Math.round(v * 100))} center={{ label: "Salary", value: fmtMoney(total, currency, { compact: true }) }} />
+            <Donut data={donutData} colors={colors} format={(v) => money(Math.round(v * 100))} center={{ label: t("Salary"), value: fmtMoney(total, currency, { compact: true }) }} />
           </ChartCard>
 
           <Card>
             <CardHeader
-              title="Allocation details"
-              description="Planned allocation versus money actually moved for this month"
+              title={t("Allocation details")}
+              description={t("Planned allocation versus money actually moved for this month")}
               action={
                 <Button size="sm" variant={closing ? "outline" : "primary"} onClick={onFinalize} loading={finalize.isPending} disabled={total === 0 && !closing}>
                   {closing ? <RefreshCcw className="h-4 w-4" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}
-                  {closing ? "Re-allocate" : "Save allocation"}
+                  {closing ? t("Re-allocate") : t("Save allocation")}
                 </Button>
               }
             />
             <div className="mt-3">
               {lines.length === 0 ? (
-                <EmptyState icon={<PieIcon className="h-5 w-5" />} title="No active categories" description="Add a category below to start allocating." />
+                <EmptyState icon={<PieIcon className="h-5 w-5" />} title={t("No active categories")} description={t("Add a category below to start allocating.")} />
               ) : (
                 <TableWrap>
                   <thead>
                     <tr>
-                      <th className={th}>Category</th>
+                      <th className={th}>{t("Category")}</th>
                       <th className={cn(th, "text-right")}>%</th>
-                      <th className={cn(th, "text-right")}>Allocated</th>
-                      <th className={cn(th, "text-right")}>Actual in</th>
-                      <th className={cn(th, "text-right")}>Actual out</th>
-                      <th className={cn(th, "text-right")}>Difference</th>
+                      <th className={cn(th, "text-right")}>{t("Allocated")}</th>
+                      <th className={cn(th, "text-right")}>{t("Actual in")}</th>
+                      <th className={cn(th, "text-right")}>{t("Actual out")}</th>
+                      <th className={cn(th, "text-right")}>{t("Difference")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -196,13 +197,13 @@ export default function FinancePage() {
                   </tbody>
                   <tfoot>
                     <tr className="text-muted">
-                      <td className={td}>Unallocated</td>
+                      <td className={td}>{t("Unallocated")}</td>
                       <td className={cn(td, num)}>{fmtPct(Math.max(0, 100 - allocatedPct))}</td>
                       <td className={cn(td, num)}>{money(unallocated)}</td>
                       <td className={td} colSpan={3} />
                     </tr>
                     <tr className="font-semibold">
-                      <td className={td}>Total</td>
+                      <td className={td}>{t("Total")}</td>
                       <td className={cn(td, num)}>100%</td>
                       <td className={cn(td, num)}>{money(total)}</td>
                       <td className={td} colSpan={3} />
@@ -262,29 +263,29 @@ function CategoryManager({ categories, loading }: { categories: Category[]; load
           p_items: categories.map((c) => ({ id: c.id, percentage: Number(draft[c.id].percentage), is_active: draft[c.id].is_active })),
         }),
       ),
-    { tables: ["categories"], success: "Allocation percentages saved" },
+    { tables: ["categories"], success: t("Allocation percentages saved") },
   );
 
   const del = useAction(async (id: string) => must(getSupabase().from("categories").delete().eq("id", id)), {
     tables: ["categories"],
-    success: "Category deleted",
+    success: t("Category deleted"),
   });
 
   return (
     <Card>
       <CardHeader
-        title="Categories & percentages"
-        description="Changes apply to months that are not yet saved. Saved months keep their own percentages."
+        title={t("Categories & percentages")}
+        description={t("Changes apply to months that are not yet saved. Saved months keep their own percentages.")}
         action={
           <Button size="sm" variant="outline" onClick={() => setDialog({ open: true, category: null })}>
-            <Plus className="h-4 w-4" aria-hidden /> Add category
+            <Plus className="h-4 w-4" aria-hidden /> {t("Add category")}
           </Button>
         }
       />
       <CardBody className="space-y-4">
         <div>
           <div className="mb-1.5 flex justify-between text-sm">
-            <span className="font-medium">Total allocation</span>
+            <span className="font-medium">{t("Total allocation")}</span>
             <span className={cn("tabular font-semibold", totalPct > 100 ? "text-danger" : totalPct === 100 ? "text-success" : "text-fg")}>
               {fmtPct(totalPct)}
             </span>
@@ -298,10 +299,10 @@ function CategoryManager({ categories, loading }: { categories: Category[]; load
           </div>
           <p className={cn("mt-1.5 text-xs", totalPct > 100 ? "text-danger" : "text-muted")}>
             {totalPct > 100
-              ? `Over by ${fmtPct(Math.round((totalPct - 100) * 100) / 100)} — the total cannot exceed 100%.`
+              ? t("Over by {pct} — the total cannot exceed 100%.", { pct: fmtPct(Math.round((totalPct - 100) * 100) / 100) })
               : totalPct < 100
-                ? `${fmtPct(Math.round((100 - totalPct) * 100) / 100)} will remain as an unallocated balance.`
-                : "Your whole salary is allocated."}
+                ? t("{pct} will remain as an unallocated balance.", { pct: fmtPct(Math.round((100 - totalPct) * 100) / 100) })
+                : t("Your whole salary is allocated.")}
           </p>
         </div>
 
@@ -315,11 +316,11 @@ function CategoryManager({ categories, loading }: { categories: Category[]; load
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{c.name}</p>
                     <div className="mt-0.5 flex flex-wrap gap-1">
-                      {c.is_savings ? <Badge tone="success">Savings</Badge> : <Badge>Spending</Badge>}
-                      {!d.is_active && <Badge tone="warning">Disabled</Badge>}
+                      {c.is_savings ? <Badge tone="success">{t("Savings")}</Badge> : <Badge>{t("Spending")}</Badge>}
+                      {!d.is_active && <Badge tone="warning">{t("Disabled")}</Badge>}
                     </div>
                   </div>
-                  <label className="sr-only" htmlFor={`pct-${c.id}`}>{c.name} percentage</label>
+                  <label className="sr-only" htmlFor={`pct-${c.id}`}>{t("{name} percentage", { name: c.name })}</label>
                   <div className="relative w-24">
                     <Input
                       id={`pct-${c.id}`}
@@ -342,20 +343,20 @@ function CategoryManager({ categories, loading }: { categories: Category[]; load
                       onClick={() => setDraft({ ...draft, [c.id]: { ...d, is_active: !d.is_active } })}
                       aria-pressed={d.is_active}
                     >
-                      {d.is_active ? "Disable" : "Enable"}
+                      {d.is_active ? t("Disable") : t("Enable")}
                     </Button>
-                    <button type="button" aria-label={`Edit ${c.name}`} onClick={() => setDialog({ open: true, category: c })}
+                    <button type="button" aria-label={`${t("Edit")} ${c.name}`} onClick={() => setDialog({ open: true, category: c })}
                       className="grid h-10 w-10 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-fg">
                       <Pencil className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
-                      aria-label={`Delete ${c.name}`}
+                      aria-label={`${t("Delete")} ${c.name}`}
                       onClick={async () => {
                         const ok = await confirm({
-                          title: `Delete “${c.name}”?`,
-                          description: "Only categories without saved allocations or transactions can be deleted. Categories with history can be disabled instead — their records are kept.",
-                          confirmText: "Delete",
+                          title: t("Delete “{name}”?", { name: c.name }),
+                          description: t("Only categories without saved allocations or transactions can be deleted. Categories with history can be disabled instead — their records are kept."),
+                          confirmText: t("Delete"),
                           tone: "danger",
                         });
                         if (ok) del.mutate(c.id);
@@ -374,11 +375,11 @@ function CategoryManager({ categories, loading }: { categories: Category[]; load
         <div className="flex flex-wrap justify-end gap-2">
           {dirty && (
             <Button variant="ghost" onClick={() => setDraft(draftOf(categories))}>
-              Discard changes
+              {t("Discard changes")}
             </Button>
           )}
           <Button onClick={() => save.mutate(undefined)} disabled={!dirty || invalid || totalPct > 100} loading={save.isPending}>
-            <Save className="h-4 w-4" aria-hidden /> Save percentages
+            <Save className="h-4 w-4" aria-hidden /> {t("Save percentages")}
           </Button>
         </div>
       </CardBody>

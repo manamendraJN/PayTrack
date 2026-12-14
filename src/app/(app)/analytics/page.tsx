@@ -9,6 +9,7 @@ import { addMonths, fmtDate, fmtDuration, fmtMoney, fmtMonth, fmtMonthShort, hou
 import { useAllAttendance, useCategories, useClosings, usePrefs, useTransactions } from "@/lib/queries";
 import { balanceSeries, emptyTotals, otPay, otSeconds, totalsByMonth, totalsByYear, type Totals } from "@/lib/summary";
 import type { Category, MonthClosing } from "@/lib/types";
+import { t } from "@/lib/i18n";
 import { cents } from "@/lib/utils";
 
 type Tab = "salary" | "attendance" | "financial";
@@ -90,8 +91,8 @@ export default function AnalyticsPage() {
 
   // Month comparison
   const cmp = [...compare].sort().map((m) => {
-    const t = byMonth.get(m) ?? emptyTotals();
-    return { month: m, normal: t.normalPay / 100, ot1: t.ot1Pay / 100, ot2: t.ot2Pay / 100, hours: hours(t.totalSeconds), days: t.days, t };
+    const x = byMonth.get(m) ?? emptyTotals();
+    return { month: m, normal: x.normalPay / 100, ot1: x.ot1Pay / 100, ot2: x.ot2Pay / 100, hours: hours(x.totalSeconds), days: x.days, t: x };
   });
 
   const categories = cats.data ?? [];
@@ -100,33 +101,33 @@ export default function AnalyticsPage() {
 
   return (
     <>
-      <PageHeader title="Analytics" description="Patterns in your salary, working hours, overtime and savings." />
+      <PageHeader title={t("Analytics")} description={t("Patterns in your salary, working hours, overtime and savings.")} />
 
       <div className="space-y-4">
         <Card>
           <CardBody className="flex flex-wrap items-center gap-3">
             <Segmented
-              label="Section"
+              label={t("Section")}
               value={tab}
               onChange={setTab}
               options={[
-                { value: "salary", label: "Salary" },
-                { value: "attendance", label: "Attendance & OT" },
-                { value: "financial", label: "Financial" },
+                { value: "salary", label: t("Salary") },
+                { value: "attendance", label: t("Attendance & OT") },
+                { value: "financial", label: t("Financial") },
               ]}
             />
             <Segmented
-              label="View"
+              label={t("View")}
               value={view}
               onChange={setView}
               options={[
-                { value: "monthly", label: "Monthly" },
-                { value: "yearly", label: "Yearly" },
+                { value: "monthly", label: t("Monthly") },
+                { value: "yearly", label: t("Yearly") },
               ]}
             />
             {view === "monthly" && (
               <>
-                <label className="sr-only" htmlFor="year">Year</label>
+                <label className="sr-only" htmlFor="year">{t("Year")}</label>
                 <Select id="year" value={year} onChange={(e) => setYear(e.target.value)} className="w-auto">
                   {years.map((y) => (
                     <option key={y} value={y}>{y}</option>
@@ -136,9 +137,9 @@ export default function AnalyticsPage() {
             )}
             {tab === "financial" && (
               <>
-                <label className="sr-only" htmlFor="cat">Category</label>
+                <label className="sr-only" htmlFor="cat">{t("Category")}</label>
                 <Select id="cat" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="w-auto min-w-44">
-                  <option value="all">All categories</option>
+                  <option value="all">{t("All categories")}</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
@@ -151,109 +152,109 @@ export default function AnalyticsPage() {
         {tab === "salary" && (
           <>
             <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-              <StatCard label={view === "monthly" ? `Total ${year}` : "All-time salary"} value={money(periodTotal.totalPay)} tone="success" loading={loading} />
-              <StatCard label={view === "monthly" ? "Average monthly salary" : "Average yearly salary"} value={money(avg)} loading={loading} sub={`${withSalary.length} ${view === "monthly" ? "months" : "years"} with income`} />
-              <StatCard label="Highest" value={highest ? money(highest.t.totalPay) : "—"} sub={highest ? (view === "monthly" ? fmtMonth(highest.key) : highest.key) : undefined} loading={loading} />
-              <StatCard label="Lowest" value={lowest ? money(lowest.t.totalPay) : "—"} sub={lowest ? (view === "monthly" ? fmtMonth(lowest.key) : lowest.key) : undefined} loading={loading} />
+              <StatCard label={view === "monthly" ? t("Total {year}", { year }) : t("All-time salary")} value={money(periodTotal.totalPay)} tone="success" loading={loading} />
+              <StatCard label={view === "monthly" ? t("Average monthly salary") : t("Average yearly salary")} value={money(avg)} loading={loading} sub={view === "monthly" ? t("{n} months with income", { n: withSalary.length }) : t("{n} years with income", { n: withSalary.length })} />
+              <StatCard label={t("Highest")} value={highest ? money(highest.t.totalPay) : "—"} sub={highest ? (view === "monthly" ? fmtMonth(highest.key) : highest.key) : undefined} loading={loading} />
+              <StatCard label={t("Lowest")} value={lowest ? money(lowest.t.totalPay) : "—"} sub={lowest ? (view === "monthly" ? fmtMonth(lowest.key) : lowest.key) : undefined} loading={loading} />
             </div>
 
             <div className="grid gap-4 xl:grid-cols-2">
               <ChartCard
-                title={view === "monthly" ? `Monthly salary · ${year}` : "Yearly salary comparison"}
-                description="Normal salary versus overtime earnings"
+                title={view === "monthly" ? t("Monthly salary · {year}", { year }) : t("Yearly salary comparison")}
+                description={t("Normal salary versus overtime earnings")}
                 loading={loading}
                 empty={periodTotal.totalPay === 0}
                 legend={[
-                  { label: "Normal", color: colors.series[0] },
-                  { label: "OT level 1", color: colors.series[1] },
-                  { label: "OT level 2", color: colors.series[2] },
+                  { label: t("Normal"), color: colors.series[0] },
+                  { label: t("OT level 1"), color: colors.series[1] },
+                  { label: t("OT level 2"), color: colors.series[2] },
                 ]}
                 table={{
                   columns: [
-                    { key: "p", label: "Period" },
-                    { key: "n", label: "Normal", align: "right" },
-                    { key: "o", label: "Overtime", align: "right" },
-                    { key: "t", label: "Total", align: "right" },
+                    { key: "p", label: t("Period") },
+                    { key: "n", label: t("Normal"), align: "right" },
+                    { key: "o", label: t("Overtime"), align: "right" },
+                    { key: "t", label: t("Total"), align: "right" },
                   ],
                   rows: salaryData.map((d) => ({ p: view === "monthly" ? fmtMonth(d.period) : d.period, n: moneyV(d.normal), o: moneyV(d.overtime), t: moneyV(d.total) })),
                 }}
               >
                 <Bars data={salaryData} xKey="label" colors={colors} format={moneyV} axisFormat={axisMoney}
                   series={[
-                    { key: "normal", label: "Normal", color: 0 },
-                    { key: "ot1", label: "OT level 1", color: 1 },
-                    { key: "ot2", label: "OT level 2", color: 2 },
+                    { key: "normal", label: t("Normal"), color: 0 },
+                    { key: "ot1", label: t("OT level 1"), color: 1 },
+                    { key: "ot2", label: t("OT level 2"), color: 2 },
                   ]} />
               </ChartCard>
 
               <ChartCard
-                title="Salary growth trend"
-                description="Total salary per month since your first record"
+                title={t("Salary growth trend")}
+                description={t("Total salary per month since your first record")}
                 loading={loading}
-                empty={trend.every((t) => !t.total)}
-                table={{ columns: [{ key: "m", label: "Month" }, { key: "v", label: "Salary", align: "right" }], rows: trend.map((t) => ({ m: fmtMonth(t.month), v: moneyV(t.total) })) }}
+                empty={trend.every((p) => !p.total)}
+                table={{ columns: [{ key: "m", label: t("Month") }, { key: "v", label: t("Salary"), align: "right" }], rows: trend.map((p) => ({ m: fmtMonth(p.month), v: moneyV(p.total) })) }}
               >
                 <Lines area data={trend} xKey="month" colors={colors} format={moneyV} axisFormat={axisMoney} labelFormat={fmtMonthShort}
-                  series={[{ key: "total", label: "Monthly salary", color: 0 }]} />
+                  series={[{ key: "total", label: t("Monthly salary"), color: 0 }]} />
               </ChartCard>
             </div>
 
             <ChartCard
-              title="Daily salary breakdown"
+              title={t("Daily salary breakdown")}
               description={fmtMonth(month)}
               action={<MonthPicker value={month} onChange={setMonth} max={current} />}
               loading={loading}
               empty={daily.length === 0}
               legend={[
-                { label: "Normal", color: colors.series[0] },
-                { label: "OT level 1", color: colors.series[1] },
-                { label: "OT level 2", color: colors.series[2] },
+                { label: t("Normal"), color: colors.series[0] },
+                { label: t("OT level 1"), color: colors.series[1] },
+                { label: t("OT level 2"), color: colors.series[2] },
               ]}
               table={{
                 columns: [
-                  { key: "d", label: "Date" },
-                  { key: "n", label: "Normal", align: "right" },
-                  { key: "o", label: "Overtime", align: "right" },
-                  { key: "t", label: "Total", align: "right" },
+                  { key: "d", label: t("Date") },
+                  { key: "n", label: t("Normal"), align: "right" },
+                  { key: "o", label: t("Overtime"), align: "right" },
+                  { key: "t", label: t("Total"), align: "right" },
                 ],
                 rows: daily.map((d) => ({ d: fmtDate(d.date), n: moneyV(d.normal), o: moneyV(d.ot1 + d.ot2), t: moneyV(d.normal + d.ot1 + d.ot2) })),
               }}
             >
               <Bars data={daily} xKey="date" colors={colors} format={moneyV} axisFormat={axisMoney} labelFormat={(l) => String(Number(l.slice(8)))}
                 series={[
-                  { key: "normal", label: "Normal", color: 0 },
-                  { key: "ot1", label: "OT level 1", color: 1 },
-                  { key: "ot2", label: "OT level 2", color: 2 },
+                  { key: "normal", label: t("Normal"), color: 0 },
+                  { key: "ot1", label: t("OT level 1"), color: 1 },
+                  { key: "ot2", label: t("OT level 2"), color: 2 },
                 ]} />
             </ChartCard>
 
             <MonthCompare compare={compare} setCompare={setCompare} max={current} />
             <ChartCard
-              title="Month comparison"
-              description="Salary components of the selected months"
+              title={t("Month comparison")}
+              description={t("Salary components of the selected months")}
               loading={loading}
               empty={cmp.every((c) => c.t.totalPay === 0)}
               legend={[
-                { label: "Normal", color: colors.series[0] },
-                { label: "OT level 1", color: colors.series[1] },
-                { label: "OT level 2", color: colors.series[2] },
+                { label: t("Normal"), color: colors.series[0] },
+                { label: t("OT level 1"), color: colors.series[1] },
+                { label: t("OT level 2"), color: colors.series[2] },
               ]}
               table={{
                 columns: [
-                  { key: "m", label: "Month" },
-                  { key: "d", label: "Days", align: "right" },
-                  { key: "h", label: "Hours", align: "right" },
-                  { key: "o", label: "Overtime", align: "right" },
-                  { key: "t", label: "Total salary", align: "right" },
+                  { key: "m", label: t("Month") },
+                  { key: "d", label: t("Days"), align: "right" },
+                  { key: "h", label: t("Hours"), align: "right" },
+                  { key: "o", label: t("Overtime"), align: "right" },
+                  { key: "t", label: t("Total salary"), align: "right" },
                 ],
                 rows: cmp.map((c) => ({ m: fmtMonth(c.month), d: c.days, h: c.hours.toFixed(2), o: money(otPay(c.t)), t: money(c.t.totalPay) })),
               }}
             >
               <Bars data={cmp} xKey="month" colors={colors} format={moneyV} axisFormat={axisMoney} labelFormat={fmtMonthShort}
                 series={[
-                  { key: "normal", label: "Normal", color: 0 },
-                  { key: "ot1", label: "OT level 1", color: 1 },
-                  { key: "ot2", label: "OT level 2", color: 2 },
+                  { key: "normal", label: t("Normal"), color: 0 },
+                  { key: "ot1", label: t("OT level 1"), color: 1 },
+                  { key: "ot2", label: t("OT level 2"), color: 2 },
                 ]} />
             </ChartCard>
           </>
@@ -262,82 +263,82 @@ export default function AnalyticsPage() {
         {tab === "attendance" && (
           <>
             <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-              <StatCard label="Working days" value={periodTotal.days} loading={loading} sub={view === "monthly" ? year : "All time"} />
-              <StatCard label="Total hours" value={fmtDuration(periodTotal.totalSeconds)} loading={loading} />
-              <StatCard label="Average daily hours" value={periodTotal.days ? fmtDuration(periodTotal.totalSeconds / periodTotal.days) : "—"} loading={loading} />
-              <StatCard label="Overtime earnings" value={money(otPay(periodTotal))} sub={`${fmtDuration(otSeconds(periodTotal))} overtime`} tone="warning" loading={loading} />
+              <StatCard label={t("Working days")} value={periodTotal.days} loading={loading} sub={view === "monthly" ? year : t("All time")} />
+              <StatCard label={t("Total hours")} value={fmtDuration(periodTotal.totalSeconds)} loading={loading} />
+              <StatCard label={t("Average daily hours")} value={periodTotal.days ? fmtDuration(periodTotal.totalSeconds / periodTotal.days) : "—"} loading={loading} />
+              <StatCard label={t("Overtime earnings")} value={money(otPay(periodTotal))} sub={t("{time} overtime", { time: fmtDuration(otSeconds(periodTotal)) })} tone="warning" loading={loading} />
             </div>
 
             <ChartCard
-              title="Daily working hours"
+              title={t("Daily working hours")}
               description={fmtMonth(month)}
               action={<MonthPicker value={month} onChange={setMonth} max={current} />}
               loading={loading}
               empty={daily.length === 0}
               legend={[
-                { label: "Normal hours", color: colors.series[0] },
-                { label: "Overtime hours", color: colors.series[1] },
+                { label: t("Normal hours"), color: colors.series[0] },
+                { label: t("Overtime hours"), color: colors.series[1] },
               ]}
-              table={{ columns: [{ key: "d", label: "Date" }, { key: "n", label: "Normal h", align: "right" }, { key: "o", label: "OT h", align: "right" }], rows: daily.map((d) => ({ d: fmtDate(d.date), n: d.normalH.toFixed(2), o: d.otH.toFixed(2) })) }}
+              table={{ columns: [{ key: "d", label: t("Date") }, { key: "n", label: t("Normal h"), align: "right" }, { key: "o", label: t("OT h"), align: "right" }], rows: daily.map((d) => ({ d: fmtDate(d.date), n: d.normalH.toFixed(2), o: d.otH.toFixed(2) })) }}
             >
               <Bars data={daily} xKey="date" colors={colors} format={(v) => `${v.toFixed(2)} h`} axisFormat={(v) => `${v}h`} labelFormat={(l) => String(Number(l.slice(8)))}
                 series={[
-                  { key: "normalH", label: "Normal hours", color: 0 },
-                  { key: "otH", label: "Overtime hours", color: 1 },
+                  { key: "normalH", label: t("Normal hours"), color: 0 },
+                  { key: "otH", label: t("Overtime hours"), color: 1 },
                 ]} />
             </ChartCard>
 
             <div className="grid gap-4 xl:grid-cols-2">
               <ChartCard
-                title={view === "monthly" ? "Working hours per month" : "Working hours per year"}
+                title={view === "monthly" ? t("Working hours per month") : t("Working hours per year")}
                 loading={loading}
                 empty={periodTotal.totalSeconds === 0}
                 legend={[
-                  { label: "Normal hours", color: colors.series[0] },
-                  { label: "Overtime hours", color: colors.series[1] },
+                  { label: t("Normal hours"), color: colors.series[0] },
+                  { label: t("Overtime hours"), color: colors.series[1] },
                 ]}
-                table={{ columns: [{ key: "p", label: "Period" }, { key: "h", label: "Hours", align: "right" }, { key: "o", label: "OT hours", align: "right" }], rows: salaryData.map((d) => ({ p: d.label, h: d.hours.toFixed(2), o: d.otH.toFixed(2) })) }}
+                table={{ columns: [{ key: "p", label: t("Period") }, { key: "h", label: t("Hours"), align: "right" }, { key: "o", label: t("OT hours"), align: "right" }], rows: salaryData.map((d) => ({ p: d.label, h: d.hours.toFixed(2), o: d.otH.toFixed(2) })) }}
               >
                 <Bars data={salaryData} xKey="label" colors={colors} format={(v) => `${v.toFixed(2)} h`} axisFormat={(v) => `${v}`}
                   series={[
-                    { key: "normalH", label: "Normal hours", color: 0 },
-                    { key: "otH", label: "Overtime hours", color: 1 },
+                    { key: "normalH", label: t("Normal hours"), color: 0 },
+                    { key: "otH", label: t("Overtime hours"), color: 1 },
                   ]} />
               </ChartCard>
               <ChartCard
-                title="Overtime earnings"
+                title={t("Overtime earnings")}
                 loading={loading}
                 empty={otPay(periodTotal) === 0}
                 legend={[
-                  { label: "OT level 1", color: colors.series[1] },
-                  { label: "OT level 2", color: colors.series[2] },
+                  { label: t("OT level 1"), color: colors.series[1] },
+                  { label: t("OT level 2"), color: colors.series[2] },
                 ]}
-                table={{ columns: [{ key: "p", label: "Period" }, { key: "o", label: "OT earnings", align: "right" }], rows: salaryData.map((d) => ({ p: d.label, o: moneyV(d.overtime) })) }}
+                table={{ columns: [{ key: "p", label: t("Period") }, { key: "o", label: t("OT earnings"), align: "right" }], rows: salaryData.map((d) => ({ p: d.label, o: moneyV(d.overtime) })) }}
               >
                 <Bars data={salaryData} xKey="label" colors={colors} format={moneyV} axisFormat={axisMoney}
                   series={[
-                    { key: "ot1", label: "OT level 1", color: 1 },
-                    { key: "ot2", label: "OT level 2", color: 2 },
+                    { key: "ot1", label: t("OT level 1"), color: 1 },
+                    { key: "ot2", label: t("OT level 2"), color: 2 },
                   ]} />
               </ChartCard>
               <ChartCard
-                title="Attendance trend"
-                description="Days worked per period"
+                title={t("Attendance trend")}
+                description={t("Days worked per period")}
                 loading={loading}
                 empty={periodTotal.days === 0}
-                table={{ columns: [{ key: "p", label: "Period" }, { key: "d", label: "Days", align: "right" }], rows: salaryData.map((d) => ({ p: d.label, d: d.days })) }}
+                table={{ columns: [{ key: "p", label: t("Period") }, { key: "d", label: t("Days"), align: "right" }], rows: salaryData.map((d) => ({ p: d.label, d: d.days })) }}
               >
-                <Lines data={salaryData} xKey="label" colors={colors} format={(v) => `${v} days`} axisFormat={(v) => `${v}`}
-                  series={[{ key: "days", label: "Working days", color: 0 }]} />
+                <Lines data={salaryData} xKey="label" colors={colors} format={(v) => t("{n} days", { n: v })} axisFormat={(v) => `${v}`}
+                  series={[{ key: "days", label: t("Working days"), color: 0 }]} />
               </ChartCard>
               <ChartCard
-                title="Average daily hours"
+                title={t("Average daily hours")}
                 loading={loading}
                 empty={periodTotal.days === 0}
-                table={{ columns: [{ key: "p", label: "Period" }, { key: "a", label: "Avg hours/day", align: "right" }], rows: salaryData.map((d) => ({ p: d.label, a: d.avgH.toFixed(2) })) }}
+                table={{ columns: [{ key: "p", label: t("Period") }, { key: "a", label: t("Avg hours/day"), align: "right" }], rows: salaryData.map((d) => ({ p: d.label, a: d.avgH.toFixed(2) })) }}
               >
                 <Lines data={salaryData} xKey="label" colors={colors} format={(v) => `${v.toFixed(2)} h`} axisFormat={(v) => `${v}h`}
-                  series={[{ key: "avgH", label: "Average hours per day", color: 2 }]} />
+                  series={[{ key: "avgH", label: t("Average hours per day"), color: 2 }]} />
               </ChartCard>
             </div>
           </>
@@ -367,11 +368,11 @@ function MonthCompare({ compare, setCompare, max }: { compare: string[]; setComp
   return (
     <Card>
       <CardBody className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-sm font-medium">Compare months:</span>
+        <span className="mr-1 text-sm font-medium">{t("Compare months:")}</span>
         {[...compare].sort().map((m) => (
           <span key={m} className="inline-flex items-center gap-1 rounded-full bg-primary-soft py-1 pl-3 pr-1 text-sm text-primary-text">
             {fmtMonth(m)}
-            <button type="button" aria-label={`Remove ${fmtMonth(m)}`} onClick={() => setCompare(compare.filter((x) => x !== m))}
+            <button type="button" aria-label={t("Remove {month}", { month: fmtMonth(m) })} onClick={() => setCompare(compare.filter((x) => x !== m))}
               className="grid h-7 w-7 place-items-center rounded-full hover:bg-primary/15">
               <X className="h-3.5 w-3.5" />
             </button>
@@ -379,7 +380,7 @@ function MonthCompare({ compare, setCompare, max }: { compare: string[]; setComp
         ))}
         {compare.length < 12 && (
           <span className="inline-flex items-center gap-1">
-            <label className="sr-only" htmlFor="add-month">Add month</label>
+            <label className="sr-only" htmlFor="add-month">{t("Add month")}</label>
             <Input id="add-month" type="month" max={max} value={adding} onChange={(e) => setAdding(e.target.value)} className="h-9 w-auto md:h-9" />
             <button
               type="button"
@@ -388,7 +389,7 @@ function MonthCompare({ compare, setCompare, max }: { compare: string[]; setComp
                 setCompare([...compare, adding]);
                 setAdding("");
               }}
-              aria-label="Add month to comparison"
+              aria-label={t("Add month to comparison")}
               className="grid h-9 w-9 place-items-center rounded-lg border border-border text-muted hover:bg-subtle disabled:opacity-40"
             >
               <Plus className="h-4 w-4" />
@@ -446,7 +447,7 @@ function FinancialAnalytics({
   const unalloc = monthSalary - allocLines.reduce((s, l) => s + l.value, 0);
   const donut = [
     ...allocLines.filter((l) => l.value > 0).map((l) => ({ ...l, value: l.value / 100 })),
-    ...(unalloc > 0 ? [{ name: "Unallocated", value: unalloc / 100, color: colors.grid }] : []),
+    ...(unalloc > 0 ? [{ name: t("Unallocated"), value: unalloc / 100, color: colors.grid }] : []),
   ];
 
   // Periods
@@ -501,34 +502,34 @@ function FinancialAnalytics({
   return (
     <>
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-        <StatCard className="col-span-2 lg:col-span-1" label="Total accumulated savings" value={money(savingsNow)} tone="success" loading={loading} />
-        <StatCard label="Planned (period)" value={moneyV(flows.reduce((s, f) => s + f.planned, 0))} loading={loading} />
-        <StatCard label="Actually saved (period)" value={moneyV(flows.reduce((s, f) => s + f.actual, 0))} loading={loading} />
-        <StatCard label="Allocated to spending" value={moneyV(flows.reduce((s, f) => s + f.expenses, 0))} tone="warning" loading={loading} />
+        <StatCard className="col-span-2 lg:col-span-1" label={t("Total accumulated savings")} value={money(savingsNow)} tone="success" loading={loading} />
+        <StatCard label={t("Planned (period)")} value={moneyV(flows.reduce((s, f) => s + f.planned, 0))} loading={loading} />
+        <StatCard label={t("Actually saved (period)")} value={moneyV(flows.reduce((s, f) => s + f.actual, 0))} loading={loading} />
+        <StatCard label={t("Allocated to spending")} value={moneyV(flows.reduce((s, f) => s + f.expenses, 0))} tone="warning" loading={loading} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         <ChartCard
-          title="Income allocation"
-          description={closing ? `Saved allocation · ${fmtMonth(month)}` : `Projection · ${fmtMonth(month)}`}
+          title={t("Income allocation")}
+          description={closing ? t("Saved allocation · {month}", { month: fmtMonth(month) }) : t("Projection · {month}", { month: fmtMonth(month) })}
           action={<MonthPicker value={month} onChange={setMonth} max={current} />}
           loading={loading}
           empty={monthSalary === 0}
           legend={donut.map((d) => ({ label: d.name, color: d.color }))}
-          table={{ columns: [{ key: "n", label: "Category" }, { key: "v", label: "Amount", align: "right" }], rows: donut.map((d) => ({ n: d.name, v: moneyV(d.value) })) }}
+          table={{ columns: [{ key: "n", label: t("Category") }, { key: "v", label: t("Amount"), align: "right" }], rows: donut.map((d) => ({ n: d.name, v: moneyV(d.value) })) }}
           height={260}
         >
-          <Donut data={donut} colors={colors} format={moneyV} center={{ label: "Salary", value: fmtMoney(monthSalary, currency, { compact: true }) }} />
+          <Donut data={donut} colors={colors} format={moneyV} center={{ label: t("Salary"), value: fmtMoney(monthSalary, currency, { compact: true }) }} />
         </ChartCard>
         <ChartCard
-          title="Category-wise allocation"
-          description={view === "monthly" ? `Saved allocations per month · ${year}` : "Saved allocations per year"}
+          title={t("Category-wise allocation")}
+          description={view === "monthly" ? t("Saved allocations per month · {year}", { year }) : t("Saved allocations per year")}
           loading={loading}
           empty={allocByPeriod.every((r) => visibleCats.every((c) => !Number(r[c.id])))}
-          emptyText="No saved monthly allocations in this period yet."
+          emptyText={t("No saved monthly allocations in this period yet.")}
           legend={catLegend}
           table={{
-            columns: [{ key: "p", label: "Period" }, ...visibleCats.map((c) => ({ key: c.id, label: c.name, align: "right" as const }))],
+            columns: [{ key: "p", label: t("Period") }, ...visibleCats.map((c) => ({ key: c.id, label: c.name, align: "right" as const }))],
             rows: allocByPeriod.map((r) => ({ p: view === "monthly" ? fmtMonth(String(r.period)) : String(r.period), ...Object.fromEntries(visibleCats.map((c) => [c.id, moneyV(Number(r[c.id]))])) })),
           }}
         >
@@ -538,59 +539,59 @@ function FinancialAnalytics({
 
       <div className="grid gap-4 xl:grid-cols-2">
         <ChartCard
-          title="Planned allocations vs actual deposits"
+          title={t("Planned allocations vs actual deposits")}
           loading={loading}
           empty={flows.every((f) => !f.planned && !f.actual)}
           legend={[
-            { label: "Planned", color: colors.series[0] },
-            { label: "Actual", color: colors.series[2] },
+            { label: t("Planned"), color: colors.series[0] },
+            { label: t("Actual"), color: colors.series[2] },
           ]}
-          table={{ columns: [{ key: "p", label: "Period" }, { key: "a", label: "Planned", align: "right" }, { key: "b", label: "Actual", align: "right" }], rows: flows.map((f) => ({ p: f.label, a: moneyV(f.planned), b: moneyV(f.actual) })) }}
+          table={{ columns: [{ key: "p", label: t("Period") }, { key: "a", label: t("Planned"), align: "right" }, { key: "b", label: t("Actual"), align: "right" }], rows: flows.map((f) => ({ p: f.label, a: moneyV(f.planned), b: moneyV(f.actual) })) }}
         >
           <Bars stacked={false} data={flows} xKey="label" colors={colors} format={moneyV} axisFormat={axisMoney}
             series={[
-              { key: "planned", label: "Planned", color: 0 },
-              { key: "actual", label: "Actual", color: 2 },
+              { key: "planned", label: t("Planned"), color: 0 },
+              { key: "actual", label: t("Actual"), color: 2 },
             ]} />
         </ChartCard>
         <ChartCard
-          title="Income vs allocated spending"
-          description="Allocated salary compared with spending categories"
+          title={t("Income vs allocated spending")}
+          description={t("Allocated salary compared with spending categories")}
           loading={loading}
           empty={flows.every((f) => !f.salary)}
           legend={[
-            { label: "Salary", color: colors.series[0] },
-            { label: "Spending allocation", color: colors.series[1] },
+            { label: t("Salary"), color: colors.series[0] },
+            { label: t("Spending allocation"), color: colors.series[1] },
           ]}
-          table={{ columns: [{ key: "p", label: "Period" }, { key: "a", label: "Salary", align: "right" }, { key: "b", label: "Spending", align: "right" }], rows: flows.map((f) => ({ p: f.label, a: moneyV(f.salary), b: moneyV(f.expenses) })) }}
+          table={{ columns: [{ key: "p", label: t("Period") }, { key: "a", label: t("Salary"), align: "right" }, { key: "b", label: t("Spending"), align: "right" }], rows: flows.map((f) => ({ p: f.label, a: moneyV(f.salary), b: moneyV(f.expenses) })) }}
         >
           <Bars stacked={false} data={flows} xKey="label" colors={colors} format={moneyV} axisFormat={axisMoney}
             series={[
-              { key: "salary", label: "Salary", color: 0 },
-              { key: "expenses", label: "Spending allocation", color: 1 },
+              { key: "salary", label: t("Salary"), color: 0 },
+              { key: "expenses", label: t("Spending allocation"), color: 1 },
             ]} />
         </ChartCard>
         <ChartCard
-          title="Category-wise balance growth"
-          description="Actual balances at each month end"
+          title={t("Category-wise balance growth")}
+          description={t("Actual balances at each month end")}
           loading={loading}
           empty={transactions.length === 0}
           legend={catLegend}
           table={{
-            columns: [{ key: "m", label: "Month" }, ...visibleCats.map((c) => ({ key: c.id, label: c.name, align: "right" as const }))],
+            columns: [{ key: "m", label: t("Month") }, ...visibleCats.map((c) => ({ key: c.id, label: c.name, align: "right" as const }))],
             rows: growth.map((g) => ({ m: fmtMonth(g.month), ...Object.fromEntries(visibleCats.map((c) => [c.id, moneyV(Number((g as Record<string, unknown>)[c.id]))])) })),
           }}
         >
           <Lines data={growth} xKey="month" colors={colors} format={moneyV} axisFormat={axisMoney} labelFormat={fmtMonthShort} series={catSeries} />
         </ChartCard>
         <ChartCard
-          title="Yearly savings growth"
-          description={catFilter === "all" ? "Net change of savings categories per year" : "Net change per year"}
+          title={t("Yearly savings growth")}
+          description={catFilter === "all" ? t("Net change of savings categories per year") : t("Net change per year")}
           loading={loading}
           empty={yearlySavings.every((y) => !y.net)}
-          table={{ columns: [{ key: "y", label: "Year" }, { key: "v", label: "Net change", align: "right" }], rows: yearlySavings.map((y) => ({ y: y.year, v: moneyV(y.net) })) }}
+          table={{ columns: [{ key: "y", label: t("Year") }, { key: "v", label: t("Net change"), align: "right" }], rows: yearlySavings.map((y) => ({ y: y.year, v: moneyV(y.net) })) }}
         >
-          <Bars data={yearlySavings} xKey="year" colors={colors} format={moneyV} axisFormat={axisMoney} series={[{ key: "net", label: "Net savings", color: 2 }]} />
+          <Bars data={yearlySavings} xKey="year" colors={colors} format={moneyV} axisFormat={axisMoney} series={[{ key: "net", label: t("Net savings"), color: 2 }]} />
         </ChartCard>
       </div>
     </>

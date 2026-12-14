@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert, Button, Dialog, Field, Input, Segmented, Select } from "@/components/ui";
 import { todayISO } from "@/lib/format";
 import { must, useAction, useCategories, usePrefs } from "@/lib/queries";
+import { t } from "@/lib/i18n";
 import { getSupabase } from "@/lib/supabase/client";
 
 export type TxnKind = "deposit" | "withdrawal" | "transfer" | "adjustment";
@@ -55,19 +56,19 @@ function TransactionForm({ open, onClose, prefill }: TransactionDialogProps) {
         sb.from("transactions").insert({ txn_date: date, for_month: fm, category_id: categoryId, type: kind, amount: signed, note: note.trim() || null }),
       );
     },
-    { tables: ["transactions"], success: "Transaction recorded" },
+    { tables: ["transactions"], success: t("Transaction recorded") },
   );
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amt = Number(amount);
     let err: string | null = null;
-    if (!categoryId) err = "Choose a category.";
-    else if (!Number.isFinite(amt) || amt <= 0) err = "Enter an amount greater than zero.";
-    else if (Math.round(amt * 100) !== amt * 100 && Math.abs(Math.round(amt * 100) - amt * 100) > 1e-6) err = "Use at most 2 decimal places.";
-    else if (kind === "transfer" && (!toId || toId === categoryId)) err = "Choose two different categories.";
-    else if (!date) err = "Choose a date.";
-    else if (!forMonth) err = "Choose the salary month.";
+    if (!categoryId) err = t("Choose a category.");
+    else if (!Number.isFinite(amt) || amt <= 0) err = t("Enter an amount greater than zero.");
+    else if (Math.round(amt * 100) !== amt * 100 && Math.abs(Math.round(amt * 100) - amt * 100) > 1e-6) err = t("Use at most 2 decimal places.");
+    else if (kind === "transfer" && (!toId || toId === categoryId)) err = t("Choose two different categories.");
+    else if (!date) err = t("Choose a date.");
+    else if (!forMonth) err = t("Choose the salary month.");
     setError(err);
     if (!err) save.mutate(undefined, { onSuccess: onClose });
   };
@@ -76,44 +77,44 @@ function TransactionForm({ open, onClose, prefill }: TransactionDialogProps) {
     <Dialog
       open={open}
       onClose={onClose}
-      title="Record transaction"
-      description="Actual money deposited, withdrawn or moved"
+      title={t("Record transaction")}
+      description={t("Actual money deposited, withdrawn or moved")}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="txn-form" loading={save.isPending}>Save</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" form="txn-form" loading={save.isPending}>{t("Save")}</Button>
         </>
       }
     >
       <form id="txn-form" onSubmit={onSubmit} className="space-y-4" noValidate>
         {error && <Alert tone="danger">{error}</Alert>}
         <Segmented
-          label="Transaction type"
+          label={t("Transaction type")}
           value={kind}
           onChange={setKind}
           className="w-full"
           options={[
-            { value: "deposit", label: "Deposit" },
-            { value: "withdrawal", label: "Withdraw" },
-            { value: "transfer", label: "Transfer" },
-            { value: "adjustment", label: "Adjust" },
+            { value: "deposit", label: t("Deposit") },
+            { value: "withdrawal", label: t("Withdraw") },
+            { value: "transfer", label: t("Transfer") },
+            { value: "adjustment", label: t("Adjust") },
           ]}
         />
         <div className={kind === "transfer" ? "grid grid-cols-2 gap-3" : ""}>
-          <Field label={kind === "transfer" ? "From" : "Category"} required>
+          <Field label={kind === "transfer" ? t("From") : t("Category")} required>
             {(p) => (
               <Select {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 {list.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
-                    {c.is_active ? "" : " (disabled)"}
+                    {c.is_active ? "" : ` (${t("disabled")})`}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
           {kind === "transfer" && (
-            <Field label="To" required>
+            <Field label={t("To")} required>
               {(p) => (
                 <Select {...p} value={toId} onChange={(e) => setToId(e.target.value)}>
                   {list.map((c) => (
@@ -126,31 +127,31 @@ function TransactionForm({ open, onClose, prefill }: TransactionDialogProps) {
         </div>
         <div className="grid grid-cols-[auto_1fr] items-end gap-3">
           {kind === "adjustment" && (
-            <Field label="Direction">
+            <Field label={t("Direction")}>
               {(p) => (
                 <Select {...p} value={direction} onChange={(e) => setDirection(e.target.value as "+" | "-")} className="w-28">
-                  <option value="+">Increase</option>
-                  <option value="-">Decrease</option>
+                  <option value="+">{t("Increase")}</option>
+                  <option value="-">{t("Decrease")}</option>
                 </Select>
               )}
             </Field>
           )}
-          <Field label={`Amount (${currency})`} required className={kind === "adjustment" ? "" : "col-span-2"}>
+          <Field label={t("Amount ({currency})", { currency })} required className={kind === "adjustment" ? "" : "col-span-2"}>
             {(p) => (
               <Input {...p} type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" className="tabular" />
             )}
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Transaction date" required>
+          <Field label={t("Transaction date")} required>
             {(p) => <Input {...p} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
           </Field>
-          <Field label="For salary month" required hint="Used for planned vs actual">
+          <Field label={t("For salary month")} required hint={t("Used for planned vs actual")}>
             {(p) => <Input {...p} type="month" value={forMonth} onChange={(e) => setForMonth(e.target.value)} />}
           </Field>
         </div>
-        <Field label="Description / note">
-          {(p) => <Input {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Optional" />}
+        <Field label={t("Description / note")}>
+          {(p) => <Input {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={t("Optional")} />}
         </Field>
       </form>
     </Dialog>
