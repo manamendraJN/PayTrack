@@ -85,6 +85,3 @@ export function t(text: string, vars?: Record<string, string | number>): string 
 
 /** Marks text for translation where it is defined; translate it with t() where it is shown. */
 export const tx = <T extends string>(text: T): T => text;
-
-/** Locale for dates, e.g. "14 Dec 2026" / "2026 දෙසැ 14". */
-export const dateLocale = () => (current === "si" ? "si-LK" : "en-GB");

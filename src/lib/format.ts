@@ -4,7 +4,7 @@
  * the user's configured timezone (default Asia/Jerusalem).
  */
 
-import { dateLocale, getLang } from "./i18n";
+import { getLang } from "./i18n";
 
 export const DEFAULT_TZ = "Asia/Jerusalem";
 export const DEFAULT_CURRENCY = "ILS";
@@ -117,35 +117,59 @@ export function monthsBetween(from: string, to: string) {
   return out;
 }
 
-// Calendar-date formatters in the current UI language (cached per language)
+// Calendar-date formatters in the current UI language (cached per language).
+// Sinhala names are built in: browsers (Chrome included) ship without Sinhala date data.
 const fmtCache = new Map<string, Intl.DateTimeFormat>();
 function calFmt(name: string, opts: Intl.DateTimeFormatOptions) {
-  const key = `${dateLocale()}|${name}`;
-  let f = fmtCache.get(key);
+  let f = fmtCache.get(name);
   if (!f) {
-    f = new Intl.DateTimeFormat(dateLocale(), { timeZone: "UTC", ...opts });
-    fmtCache.set(key, f);
+    f = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...opts });
+    fmtCache.set(name, f);
   }
   return f;
 }
-const dateFmt = () => calFmt("date", { day: "2-digit", month: "short", year: "numeric" });
-const dowFmt = () => calFmt("dow", { weekday: "short" });
-const dowLongFmt = () => calFmt("dowLong", { weekday: "long" });
-const monthFmt = () => calFmt("month", { month: "long", year: "numeric" });
-const monthShortFmt = () => calFmt("monthShort", { month: "short", year: "2-digit" });
-const longDateFmt = () => calFmt("long", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+const SI_MONTHS = ["ජනවාරි", "පෙබරවාරි", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝස්තු", "සැප්තැම්බර්", "ඔක්තෝබර්", "නොවැම්බර්", "දෙසැම්බර්"];
+const SI_MONTHS_SHORT = ["ජන", "පෙබ", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝ", "සැප්", "ඔක්", "නොවැ", "දෙසැ"];
+const SI_DAYS = ["ඉරිදා", "සඳුදා", "අඟහරුවාදා", "බදාදා", "බ්‍රහස්පතින්දා", "සිකුරාදා", "සෙනසුරාදා"];
+const SI_DAYS_SHORT = ["ඉරි", "සඳු", "අඟ", "බදා", "බ්‍රහ", "සිකු", "සෙන"];
 
 const asUtc = (date: string) => {
   const [y, m, d = 1] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
 };
+const si = () => getLang() === "si";
+const ymd = (date: string) => {
+  const x = asUtc(date);
+  return { y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), dow: x.getUTCDay() };
+};
 
-export const fmtDate = (date: string) => dateFmt().format(asUtc(date));
-export const fmtLongDate = (date: string) => longDateFmt().format(asUtc(date));
-export const fmtDow = (date: string) => dowFmt().format(asUtc(date));
-export const fmtDowLong = (date: string) => dowLongFmt().format(asUtc(date));
-export const fmtMonth = (month: string) => monthFmt().format(asUtc(month));
-export const fmtMonthShort = (month: string) => monthShortFmt().format(asUtc(month));
+/** "14 Dec 2026" / "2026 දෙසැ 14" */
+export const fmtDate = (date: string) => {
+  if (!si()) return calFmt("date", { day: "2-digit", month: "short", year: "numeric" }).format(asUtc(date));
+  const { y, m, d } = ymd(date);
+  return `${y} ${SI_MONTHS_SHORT[m]} ${d}`;
+};
+/** "Monday 14 December 2026" / "2026 දෙසැම්බර් 14, සඳුදා" */
+export const fmtLongDate = (date: string) => {
+  if (!si()) return calFmt("long", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(asUtc(date));
+  const { y, m, d, dow } = ymd(date);
+  return `${y} ${SI_MONTHS[m]} ${d}, ${SI_DAYS[dow]}`;
+};
+export const fmtDow = (date: string) => (si() ? SI_DAYS_SHORT[ymd(date).dow] : calFmt("dow", { weekday: "short" }).format(asUtc(date)));
+export const fmtDowLong = (date: string) => (si() ? SI_DAYS[ymd(date).dow] : calFmt("dowLong", { weekday: "long" }).format(asUtc(date)));
+/** "December 2026" / "2026 දෙසැම්බර්" */
+export const fmtMonth = (month: string) => {
+  if (!si()) return calFmt("month", { month: "long", year: "numeric" }).format(asUtc(month));
+  const { y, m } = ymd(month);
+  return `${y} ${SI_MONTHS[m]}`;
+};
+/** "Dec 26" / "දෙසැ '26" */
+export const fmtMonthShort = (month: string) => {
+  if (!si()) return calFmt("monthShort", { month: "short", year: "2-digit" }).format(asUtc(month));
+  const { y, m } = ymd(month);
+  return `${SI_MONTHS_SHORT[m]} '${String(y).slice(2)}`;
+};
 
 export function fmtTime(instant: string | null | undefined, tz: string, format: "12h" | "24h" = "12h") {
   if (!instant) return "—";
@@ -158,15 +182,9 @@ export function fmtTime(instant: string | null | undefined, tz: string, format: 
 }
 
 export function fmtDateTime(instant: string, tz: string, format: "12h" | "24h" = "12h") {
-  return new Intl.DateTimeFormat(dateLocale(), {
-    timeZone: tz,
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: format === "12h",
-  }).format(new Date(instant));
+  const p = zonedParts(new Date(instant), tz);
+  const date = `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+  return `${fmtDate(date)}, ${fmtTime(instant, tz, format)}`;
 }
 
 /** 30600 -> "8h 30m" (Sinhala: "පැ.8 මි.30") */

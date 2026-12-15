@@ -25,12 +25,12 @@ import {
 import { findRatePeriod } from "@/lib/calc";
 import { findAccount, parseBackupFile, type ParsedBackup } from "@/lib/backup-file";
 import { errorMessage } from "@/lib/errors";
-import { addMonths, fmtDate, fmtDow, fmtMoney, todayISO } from "@/lib/format";
+import { addMonths, fmtDate, fmtDateTime, fmtDow, fmtMoney, todayISO } from "@/lib/format";
 import { must, useAction, usePrefs, useRatePeriods, useSettings, useUser } from "@/lib/queries";
 import { getSupabase, useActingAs } from "@/lib/supabase/client";
 import type { RatePeriod, UserSettings } from "@/lib/types";
 import { LangSwitch, useChangeLanguage } from "@/components/lang-switch";
-import { dateLocale, t, tx } from "@/lib/i18n";
+import { t, tx } from "@/lib/i18n";
 import { cents, cn, downloadBlob } from "@/lib/utils";
 
 type Tab = "rates" | "general" | "data" | "account";
@@ -603,6 +603,7 @@ function DataSettings() {
 
 function AccountSettings() {
   const { data: user } = useUser();
+  const { tz, timeFormat } = usePrefs();
   const acting = useActingAs();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -653,7 +654,7 @@ function AccountSettings() {
           </div>
           <div className="rounded-xl bg-subtle p-3">
             <dt className="text-muted">{t("Last sign-in")}</dt>
-            <dd className="mt-0.5 font-medium">{user?.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleString(dateLocale()) : "—"}</dd>
+            <dd className="mt-0.5 font-medium">{user?.last_sign_in_at ? fmtDateTime(user.last_sign_in_at, tz, timeFormat) : "—"}</dd>
           </div>
         </dl>
         <div className="flex flex-wrap gap-2">

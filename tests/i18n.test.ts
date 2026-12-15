@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { si } from "../src/lib/i18n/si";
+import { fmtDate, fmtDateTime, fmtDow, fmtLongDate, fmtMonth } from "../src/lib/format";
 import { setLang, t } from "../src/lib/i18n";
 
 function files(dir: string): string[] {
@@ -47,5 +48,16 @@ describe("Sinhala translations", () => {
     expect(t("Your shift will end at {time}.", { time: "18:00" })).toBe("ඔබේ මුරය 18:00ට අවසන් වේ.");
     setLang("en");
     expect(t("Your shift will end at {time}.", { time: "18:00" })).toBe("Your shift will end at 18:00.");
+  });
+
+  it("writes Sinhala dates without the browser's locale data (Chrome has none for Sinhala)", () => {
+    setLang("si");
+    expect(fmtDate("2026-12-14")).toBe("2026 දෙසැ 14");
+    expect(fmtLongDate("2026-12-14")).toBe("2026 දෙසැම්බර් 14, සඳුදා");
+    expect(fmtDow("2026-12-12")).toBe("සෙන");
+    expect(fmtMonth("2026-01")).toBe("2026 ජනවාරි");
+    expect(fmtDateTime("2026-12-14T16:30:00Z", "Asia/Jerusalem", "24h")).toBe("2026 දෙසැ 14, 18:30");
+    setLang("en");
+    expect(fmtDate("2026-12-14")).toBe("14 Dec 2026");
   });
 });
